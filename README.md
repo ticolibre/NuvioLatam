@@ -38,31 +38,31 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | Provider | Películas | Series | Score |
 |---|---|---|---|
 | `7movies` | ✅ | ✅ | 4/5 |
-| `allcalidad` | ✅ | ✅ | 3/5 |
+| `allcalidad` | ✅ | ✅ | 2/5 |
 | `animeav1` | ✅ | ✅ | 3/5 |
-| `animed23` | ✅ | ✅ | 0/5 |
-| `animejl` | ✅ | ✅ | 4/5 |
+| `animed23` | ✅ | ✅ | 1/5 |
+| `animejl` | ✅ | ✅ | 3/5 |
 | `areshd` | ✅ | ✅ | 1/5 |
-| `cinecalidad` | ✅ | ❌ | 1/4 |
-| `cinehax` | ✅ | ✅ | 3/5 |
-| `cinehdplus` | ✅ | ✅ | 0/5 |
+| `cinecalidad` | ✅ | ❌ | 3/4 |
+| `cinehax` | ✅ | ✅ | 5/5 ⭐ |
+| `cinehdplus` | ✅ | ✅ | 3/5 |
 | `cuevana` | ✅ | ✅ | 3/5 |
 | `deepflix` | ✅ | ✅ | 0/5 |
-| `detodopeliculas` | ✅ | ✅ | 2/5 |
+| `detodopeliculas` | ✅ | ✅ | 3/5 |
 | `doramasflix` | ✅ | ✅ | 0/5 |
 | `embed69` | ✅ | ✅ | 0/5 |
-| `hdfull` | ✅ | ✅ | 4/5 |
-| `henaojara` | ✅ | ✅ | 0/5 |
+| `hdfull` | ✅ | ✅ | 3/5 |
+| `henaojara` | ✅ | ✅ | 1/5 |
 | `jkanime` | ✅ | ✅ | 2/5 |
 | `lacartoons` | ❌ | ✅ | 2/5 |
-| `lamovie` | ✅ | ✅ | 1/5 |
+| `lamovie` | ✅ | ✅ | 4/5 |
 | `latanime` | ✅ | ✅ | 0/5 |
-| `max` | ✅ | ✅ | 2/5 |
+| `max` | ✅ | ✅ | 5/5 ⭐ |
 | `monoschinos` | ✅ | ✅ | 2/5 |
-| `peliculasflix` | ✅ | ❌ | 0/4 |
-| `pelispanda` | ✅ | ✅ | 5/5 ⭐ |
+| `peliculasflix` | ✅ | ❌ | 4/4 ⭐ |
+| `pelispanda` | ✅ | ✅ | 4/5 |
 | `pelispedia` | ✅ | ✅ | 4/5 |
-| `pelisforte` | ✅ | ✅ | 3/5 |
+| `pelisforte` | ✅ | ✅ | 2/5 |
 | `pelisplus` | ✅ | ✅ | 0/5 |
 | `seriesflix` | ✅ | ✅ | 5/5 ⭐ |
 | `seriesmetro` | ✅ | ✅ | 3/5 |

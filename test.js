@@ -14,17 +14,12 @@
  *   - Squid Game       (tv,    TMDB 93405, S01E01)
  *   - Parasite         (movie, TMDB 496243)
  *
- * Default mode is a cascade:
- *   1. Run every provider against the first fixture.
- *   2. Re-run ONLY the providers that failed (EMPTY/ERROR/TIMEOUT) against the
- *      next fixture, and so on.
- *   3. A provider stops being tested as soon as it returns at least one stream.
+ * Default mode:
+ *   1. Score every provider quickly against its suite.
+ *   2. Retest only providers that scored 0 streams, with concurrency 1.
  *
  * Usage:
- *   node test.js                                  # cascade, all four titles
- *   node test.js --fixtures=jujutsu               # all providers, one title only
- *   node test.js --fixtures=jujutsu,blackclover   # failures from JJK retried on Black Clover S2
- *   node test.js --matrix                         # old mode: every provider × every title
+ *   node test.js                                  # quick score, then retest 0-stream providers
  *   node test.js --only=areshd,embed69
  *   node test.js --timeout=45000 --concurrency=4
  *   node test.js --json
@@ -299,7 +294,8 @@ Nuvio Latam+ provider smoke test
 
 Modes:
   (default)           Score: every provider is tested against its own suite
-                      (anime providers -> 5 anime, the rest -> 5 movies/series).
+                      (anime providers -> 5 anime, the rest -> 5 movies/series),
+                      then providers with 0 streams are retested with concurrency 1.
   --score             Same as default, explicit.
   --cascade           All providers on fixture 1, only failures go to fixture 2…
   --matrix            Every provider × every selected fixture.
@@ -548,13 +544,14 @@ async function runPool(tasks, limit, worker) {
 // ---------------------------------------------------------------------------
 // Batch runner
 // ---------------------------------------------------------------------------
-async function runBatch(pairs, phaseLabel) {
+async function runBatch(pairs, phaseLabel, maxConcurrency) {
   const results = new Array(pairs.length);
   const progress = { OK: 0, EMPTY: 0, TIMEOUT: 0, ERROR: 0, SKIP: 0 };
   const showProgress = !opts.json && !opts.verbose && process.stderr.isTTY;
+  const limit = Math.max(1, maxConcurrency || opts.concurrency);
   let done = 0;
 
-  await runPool(pairs, opts.concurrency, async ({ provider, fixture }, index) => {
+  await runPool(pairs, limit, async ({ provider, fixture }, index) => {
     let result;
     try {
       result = await checkOne(provider, fixture);
@@ -809,37 +806,74 @@ async function runScore(providers, fixtureOverride) {
     for (const fixture of fixtures) pairs.push({ provider, fixture });
   }
 
-  const results = await runBatch(pairs, 'S');
+  function computeScores(results) {
+    const rowsByProvider = new Map();
+    for (const result of results) {
+      if (!rowsByProvider.has(result.provider.id)) rowsByProvider.set(result.provider.id, []);
+      rowsByProvider.get(result.provider.id).push(result);
+    }
 
-  const rowsByProvider = new Map();
-  for (const result of results) {
-    if (!rowsByProvider.has(result.provider.id)) rowsByProvider.set(result.provider.id, []);
-    rowsByProvider.get(result.provider.id).push(result);
+    return plan.map(({ provider, suite, fixtures }) => {
+      const rows = rowsByProvider.get(provider.id) || [];
+      const applicable = rows.filter((r) => r.status !== 'SKIP');
+      const ok = applicable.filter((r) => r.status === 'OK').length;
+      const total = applicable.length;
+      return {
+        provider,
+        suite,
+        ok,
+        total,
+        perfect: total > 0 && ok === total,
+        statuses: fixtures.map((fixture) => {
+          const row = rows.find((r) => r.fixture.key === fixture.key);
+          return {
+            fixture: fixture.key,
+            label: fixture.label,
+            status: row ? row.status : 'SKIP',
+            count: row ? row.count : 0,
+            error: row ? row.error || null : null,
+          };
+        }),
+      };
+    });
   }
 
-  const scores = plan.map(({ provider, suite, fixtures }) => {
-    const rows = rowsByProvider.get(provider.id) || [];
-    const applicable = rows.filter((r) => r.status !== 'SKIP');
-    const ok = applicable.filter((r) => r.status === 'OK').length;
-    const total = applicable.length;
-    return {
-      provider,
-      suite,
-      ok,
-      total,
-      perfect: total > 0 && ok === total,
-      statuses: fixtures.map((fixture) => {
-        const row = rows.find((r) => r.fixture.key === fixture.key);
-        return {
-          fixture: fixture.key,
-          label: fixture.label,
-          status: row ? row.status : 'SKIP',
-          count: row ? row.count : 0,
-          error: row ? row.error || null : null,
-        };
-      }),
+  let results = await runBatch(pairs, 'S');
+  const initialScores = computeScores(results);
+  const zeroTargets = initialScores.filter((s) => s.total > 0 && s.ok === 0);
+  let retest = null;
+
+  if (zeroTargets.length > 0) {
+    const zeroIds = new Set(zeroTargets.map((s) => s.provider.id));
+    const retestPairs = [];
+    for (const item of plan) {
+      if (!zeroIds.has(item.provider.id)) continue;
+      for (const fixture of item.fixtures) retestPairs.push({ provider: item.provider, fixture });
+    }
+
+    if (!opts.json) {
+      out(
+        bold(`Retest — providers with 0 streams (${zeroTargets.length})`) +
+          dim(' · concurrency 1'),
+      );
+      out(dim(`  ${zeroTargets.map((s) => `${s.provider.name} 0/${s.total}`).join(' · ')}`));
+      out('');
+    }
+
+    const retestResults = await runBatch(retestPairs, 'R', 1);
+    const resultByKey = new Map(results.map((r) => [`${r.provider.id}::${r.fixture.key}`, r]));
+    for (const result of retestResults) {
+      resultByKey.set(`${result.provider.id}::${result.fixture.key}`, result);
+    }
+    results = results.map((r) => resultByKey.get(`${r.provider.id}::${r.fixture.key}`) || r);
+    retest = {
+      providers: zeroTargets.map((s) => s.provider.id),
+      concurrency: 1,
+      results: retestResults,
     };
-  });
+  }
+
+  const scores = computeScores(results);
 
   if (opts.json) {
     process.stdout.write(
@@ -868,6 +902,13 @@ async function runScore(providers, fixtureOverride) {
             perfect: s.perfect,
             statuses: s.statuses,
           })),
+          retest: retest
+            ? {
+                providers: retest.providers,
+                concurrency: retest.concurrency,
+                results: retest.results.map(resultMeta),
+              }
+            : null,
         },
         null,
         2,
