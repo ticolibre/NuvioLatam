@@ -113,7 +113,7 @@ function scorePost(post, targets, year) {
 }
 // --- quality inference (string-only) ---
 var TIER_MAPS = {
-  vimeos: { h: "720p", n: "480p" },
+  vimeos: { x: "1080p", h: "720p", n: "480p", l: "360p" },
   goodstream: { x: "1080p", h: "720p", n: "480p", l: "360p" },
   vidhide: { n: "720p", l: "480p" },
   streamwish: { x: "1080p", h: "1080p", n: "720p", l: "480p" },
@@ -369,7 +369,46 @@ function resolveVidhide(embedUrl) {
     }
   });
 }
-function resolveVimeos(embedUrl) {
+function parseHiddenInputs(html) {
+  var out = [];
+  var re = /<input\b[^>]*>/gi;
+  var m;
+  while ((m = re.exec(html)) !== null) {
+    var tag = m[0];
+    if (!/type\s*=\s*["']hidden["']/i.test(tag))
+      continue;
+    var nm = tag.match(/name\s*=\s*["']([^"']+)["']/i);
+    var vm = tag.match(/value\s*=\s*["']([^"']*)["']/i);
+    if (nm)
+      out.push([nm[1], vm ? vm[1] : ""]);
+  }
+  return out;
+}
+function extractVimeosGrant(html) {
+  if (!html)
+    return null;
+  var block = "";
+  var gm = html.match(/XVSPlaybackGuard\.create\(\s*(\{[\s\S]{0,2000}?\})\s*\)/);
+  if (gm)
+    block = gm[1];
+  if (!block) {
+    var pg = html.match(/"pgRuntimeGrant"\s*:\s*(\{[\s\S]{0,2000}?\})/);
+    if (pg)
+      block = pg[1];
+  }
+  if (!block)
+    return null;
+  var um = block.match(/"url"\s*:\s*"([^"]+)"/);
+  var cm = block.match(/"credential"\s*:\s*"([^"]+)"/);
+  if (!um || !cm)
+    return null;
+  var url = um[1].replace(/\\\//g, "/").replace(/&amp;/g, "&");
+  var credential = cm[1];
+  if (!/^https?:\/\//i.test(url) || !/^[0-9a-f]{64}$/i.test(credential))
+    return null;
+  return { url: url, credential: credential };
+}
+function resolveVimeos(embedUrl, referer) {
   return __async(this, null, function* () {
     try {
       console.log(`[AllCalidad][Vimeos] Resolviendo: ${embedUrl}`);
@@ -380,13 +419,55 @@ function resolveVimeos(embedUrl) {
           return null;
         url = `https://vimeos.net/embed-${idm[1]}`;
       }
+      var accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+      var baseHeaders = {
+        "User-Agent": UA,
+        "Accept": accept,
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8"
+      };
       var resp = yield fetch(url, {
-        headers: { "User-Agent": UA, "Referer": "https://vimeos.net/", "Accept": "text/html" },
+        headers: Object.assign({}, baseHeaders, { "Referer": referer || "https://vimeos.net/" }),
         redirect: "follow"
       });
       if (!resp.ok)
         throw new Error(`HTTP ${resp.status}`);
       var data = yield resp.text();
+      if (/name\s*=\s*["']pg_challenge["']/i.test(data)) {
+        var fields = parseHiddenInputs(data);
+        var parts = [];
+        for (var fi = 0; fi < fields.length; fi++)
+          parts.push(encodeURIComponent(fields[fi][0]) + "=" + encodeURIComponent(fields[fi][1]));
+        var postHeaders = Object.assign({}, baseHeaders, {
+          "Referer": url,
+          "Origin": "https://vimeos.net",
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Sec-Fetch-Site": "same-origin",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-User": "?1",
+          "Sec-Fetch-Dest": "document",
+          "Upgrade-Insecure-Requests": "1"
+        });
+        var postResp = yield fetch(url, {
+          method: "POST",
+          headers: postHeaders,
+          body: parts.join("&"),
+          redirect: "follow"
+        });
+        if (postResp.ok)
+          data = yield postResp.text();
+      }
+      var grant = extractVimeosGrant(data);
+      if (grant) {
+        return {
+          url: grant.url,
+          quality: inferQuality(grant.url),
+          headers: {
+            "User-Agent": UA,
+            "Referer": "https://vimeos.net/",
+            "X-XVS-Playback": grant.credential
+          }
+        };
+      }
       var packMatch = data.match(/eval\(function\(p,a,c,k,e,[dr]\)\{[\s\S]+?\}\('([\s\S]+?)',(\d+),(\d+),'([\s\S]+?)'\.split\('\|'\)/);
       if (!packMatch)
         return null;
@@ -414,6 +495,37 @@ function resolveVimeos(embedUrl) {
       };
     } catch (err) {
       console.log(`[AllCalidad][Vimeos] Error: ${err.message}`);
+      return null;
+    }
+  });
+}
+function resolveVideoapp(embedUrl) {
+  return __async(this, null, function* () {
+    try {
+      console.log(`[AllCalidad][VideoApp] Resolviendo: ${embedUrl}`);
+      var resp = yield fetch(embedUrl, {
+        headers: {
+          "User-Agent": UA,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Referer": BASE_URL + "/"
+        },
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        throw new Error(`HTTP ${resp.status}`);
+      var html = yield resp.text();
+      var m = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+      if (!m)
+        return null;
+      var src = m[1].replace(/&amp;/g, "&").replace(/&#38;/g, "&");
+      if (src.indexOf("//") === 0)
+        src = "https:" + src;
+      if (src.indexOf("vimeos") === -1)
+        return null;
+      var pageOrigin = getOrigin(embedUrl);
+      return yield resolveVimeos(src, pageOrigin ? pageOrigin + "/" : "https://videoapp.zip/");
+    } catch (err) {
+      console.log(`[AllCalidad][VideoApp] Error: ${err.message}`);
       return null;
     }
   });
@@ -488,6 +600,8 @@ function getResolver(url) {
     return { fn: resolveGoodstream, label: "GoodStream" };
   if (low.indexOf("vimeos") !== -1)
     return { fn: resolveVimeos, label: "Vimeos" };
+  if (low.indexOf("videoapp.") !== -1)
+    return { fn: resolveVideoapp, label: "VideoApp" };
   if (low.indexOf("streamwish.") !== -1 || low.indexOf("strwish.") !== -1 || low.indexOf("hlswish.") !== -1 || low.indexOf("hglink.to") !== -1 || low.indexOf("vibuxer.") !== -1)
     return { fn: resolveStreamwish, label: "StreamWish" };
   if (low.indexOf("vidhide") !== -1 || low.indexOf("filelions.") !== -1 || low.indexOf("dintezuvio.") !== -1)

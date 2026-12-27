@@ -9,12 +9,12 @@
 //
 // Hermes-safe: Promise chains only, no async/await, no optional chaining.
 
-var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0";
 var EMBED = "https://embed.vidrift.net";
 var BOOT_API = EMBED + "/api/boot";
 var SOURCE_API = EMBED + "/api/source";
 var PLAYER_REF = EMBED + "/embed2/play";
-var PARENT = "https://7movies.ac";
+var PARENT = "https://7movies.la";
 
 var BOOT_HEADERS = {
   "User-Agent": UA,
@@ -23,22 +23,27 @@ var BOOT_HEADERS = {
   "Origin": PARENT,
   "Referer": PARENT + "/"
 };
-var SOURCE_HEADERS = {
-  "User-Agent": UA,
-  "Accept": "application/json, text/plain, */*",
-  "x-embed-parent": PARENT,
-  "Origin": EMBED,
-  "Referer": PLAYER_REF
-};
 var PLAY_HEADERS = {
   "User-Agent": UA,
   "Origin": EMBED,
   "Referer": PLAYER_REF
 };
 
+function sourceHeaders(path) {
+  return {
+    "User-Agent": UA,
+    "Accept": "*/*",
+    "Accept-Language": "en-US,en;q=0.5",
+    "Origin": EMBED,
+    "Referer": EMBED + "/embed/" + path,
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-Dest": "empty"
+  };
+}
+
 // Servers worth asking when the baked BigBang URL is missing or has no Spanish
 // audio. "vela" is left out because it falls back to "titan" server-side.
-var PROVIDERS = ["orion", "titan", "atlas", "lyra", "selfhost", "evion", "vexon"];
+var PROVIDERS = ["orion", "titan", "atlas", "lyra", "iarch"];
 
 function sourcePath(mediaType, tmdbId, season, episode) {
   if (mediaType === "tv") {
@@ -344,13 +349,14 @@ function toStream(item, fallbackProvider) {
   return stream;
 }
 
-function resolveProvider(mediaType, tmdbId, season, episode, token, provider) {
+function resolveProvider(mediaType, tmdbId, season, episode, token, provider, parent) {
   if (!token) return Promise.resolve([]);
-  var url = SOURCE_API + "/" + sourcePath(mediaType, tmdbId, season, episode) +
+  var path = sourcePath(mediaType, tmdbId, season, episode);
+  var url = SOURCE_API + "/" + path +
     "?token=" + encodeURIComponent(token) +
     "&provider=" + encodeURIComponent(provider) +
-    "&parent=" + encodeURIComponent("7movies.ac");
-  return fetchJson(url, SOURCE_HEADERS).then(function (data) {
+    "&parent=" + encodeURIComponent(parent || "7movies.la");
+  return fetchJson(url, sourceHeaders(path)).then(function (data) {
     if (!data || !Array.isArray(data.streams)) return [];
     var out = [];
     for (var i = 0; i < data.streams.length; i++) {
@@ -432,6 +438,7 @@ function finish(streams, started) {
     return s.language === "Multi-audio" || !s.language;
   });
   var out = spanish.length ? spanish : potential;
+  if (!out.length) out = unique;
 
   out.sort(function (a, b) {
     var lang = languageScore(a.language) - languageScore(b.language);
@@ -540,6 +547,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
       if (spanish > 0) return streams;
 
       var token = meta.playbackToken || "";
+      var parent = meta.parent || "7movies.la";
       var queue = PROVIDERS.slice();
       function next() {
         if (!queue.length) return Promise.resolve();
@@ -547,12 +555,16 @@ function getStreams(tmdbId, mediaType, season, episode) {
           // keep going: a later server may still carry Spanish audio
         }
         var provider = queue.shift();
-        return resolveProvider(mediaType, tmdbId, season, episode, token, provider).then(function (list) {
+        return resolveProvider(mediaType, tmdbId, season, episode, token, provider, parent).then(function (list) {
           add(list);
           spanish = streams.filter(function (s) {
             return isSpanish(s.language);
           }).length;
           if (spanish > 0) return;
+          var potential = streams.filter(function (s) {
+            return s.language === "Multi-audio" || !s.language;
+          }).length;
+          if (potential > 0) return;
           return next();
         });
       }
