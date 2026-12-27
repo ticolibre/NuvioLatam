@@ -7124,6 +7124,130 @@ function resolveMixdrop(embedUrl) {
     }
   });
 }
+function vidhighKeyIv(host) {
+  const keyChars = ["\u{1D54A}", "\u{1D53C}", "\u{1D56E}", "\u{1D681}", "\u{1D53C}", "\u{1D683}", "\u{1D4DA}", "\u{1D4D4}", "\u{1D4E8}", "\u{1D7D9}", "\u{1D7DA}", "\u{1D7DB}"];
+  let key = "";
+  for (const c of keyChars)
+    key += c.codePointAt(0).toString(16);
+  key += Math.floor(Date.now() / 864e5).toString(16);
+  key = key.slice(0, 32).padEnd(32, "0");
+  const saltChars = ["\u{1F510}", "\u{1F5DD}\uFE0F", "\u{1F511}", "\u{1F6AA}", "\u{1F6E1}\uFE0F", "\u26A1"];
+  let iv = "";
+  for (const c of saltChars)
+    iv += c.codePointAt(0).toString(16);
+  for (let i = 0; i < host.length; i++)
+    iv += host.charCodeAt(i).toString(16).padStart(2, "0");
+  iv = iv.length > 32 ? iv.slice(0, 32) : iv.padEnd(32, "0");
+  return { key, iv };
+}
+function resolveVidhigh(embedUrl) {
+  return __async(this, null, function* () {
+    try {
+      console.log(`[VidHigh] Resolviendo: ${embedUrl}`);
+      const origin = __nuvioGetOrigin(embedUrl);
+      const host = origin.replace(/^https?:\/\//, "");
+      const slug = embedUrl.split("?")[0].split("#")[0].split("/").filter(Boolean).pop();
+      if (!slug)
+        return null;
+      const { key, iv } = vidhighKeyIv(host);
+      const keyWA = import_crypto_js.default.enc.Hex.parse(key);
+      const ivWA = import_crypto_js.default.enc.Hex.parse(iv);
+      const encrypted = import_crypto_js.default.AES.encrypt(slug, keyWA, {
+        iv: ivWA,
+        mode: import_crypto_js.default.mode.CBC,
+        padding: import_crypto_js.default.pad.Pkcs7
+      });
+      const c = encrypted.ciphertext.toString(import_crypto_js.default.enc.Hex);
+      const resp = yield fetch(`${origin}/api/stream/tracking?c=${encodeURIComponent(c)}&transport=body`, {
+        headers: {
+          "User-Agent": UA5,
+          "Accept": "application/json, text/plain, */*",
+          "Referer": embedUrl,
+          "Origin": origin
+        }
+      });
+      if (!resp.ok)
+        throw new Error(`HTTP ${resp.status}`);
+      const tracking = resp.headers.get("x-tracking");
+      if (!tracking) {
+        console.log("[VidHigh] Sin x-tracking");
+        return null;
+      }
+      const decrypted = import_crypto_js.default.AES.decrypt(
+        import_crypto_js.default.lib.CipherParams.create({
+          ciphertext: import_crypto_js.default.enc.Hex.parse(tracking.trim())
+        }),
+        keyWA,
+        {
+          iv: ivWA,
+          mode: import_crypto_js.default.mode.CBC,
+          padding: import_crypto_js.default.pad.Pkcs7
+        }
+      ).toString(import_crypto_js.default.enc.Utf8);
+      if (!decrypted)
+        return null;
+      const data = JSON.parse(decrypted);
+      const stream = data.stream || {};
+      const videoUrl = stream.hls || stream.tiktok || stream.tiktok_alt;
+      if (!videoUrl)
+        return null;
+      const headers = {
+        "User-Agent": UA5,
+        "Referer": `${origin}/`,
+        "Origin": origin
+      };
+      const quality = yield smartQuality(videoUrl, headers);
+      console.log(`[VidHigh] URL encontrada: ${videoUrl.substring(0, 80)}...`);
+      return { url: videoUrl, quality, headers };
+    } catch (e) {
+      console.log(`[VidHigh] Error: ${e.message}`);
+      return null;
+    }
+  });
+}
+function resolveDoodstream(embedUrl) {
+  return __async(this, null, function* () {
+    try {
+      console.log(`[Doodstream] Resolviendo: ${embedUrl}`);
+      const embed = embedUrl.replace(/\/(d|f|download)\//, "/e/");
+      const base = __nuvioGetOrigin(embed);
+      const htmlResp = yield fetch(embed, {
+        headers: { "User-Agent": UA5, "Referer": embed },
+        redirect: "follow"
+      });
+      if (!htmlResp.ok)
+        throw new Error(`HTTP ${htmlResp.status}`);
+      const html = yield htmlResp.text();
+      const m = html.match(/\/pass_md5\/[\w-]+\/([\w-]+)/);
+      if (!m) {
+        console.log("[Doodstream] Sin pass_md5");
+        return null;
+      }
+      const prefixResp = yield fetch(base + m[0], {
+        headers: { "User-Agent": UA5, "Referer": embed }
+      });
+      if (!prefixResp.ok)
+        throw new Error(`HTTP ${prefixResp.status}`);
+      const prefix = yield prefixResp.text();
+      if (!/^https?:/.test(prefix))
+        return null;
+      const letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      let azar = "";
+      for (let i = 0; i < 10; i++)
+        azar += letras.charAt(Math.floor(Math.random() * letras.length));
+      const url = `${prefix}${azar}?token=${m[1]}&expiry=${Date.now()}`;
+      console.log(`[Doodstream] URL encontrada: ${url.substring(0, 80)}...`);
+      return {
+        url,
+        quality: "HD",
+        headers: { "User-Agent": UA5, "Referer": `${base}/` }
+      };
+    } catch (e) {
+      console.log(`[Doodstream] Error: ${e.message}`);
+      return null;
+    }
+  });
+}
 var TMDB_API_KEY = "439c478a771f35c05022f9feabcca01c";
 var UA5 = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 var BASE_URL = "https://embed69.org";
@@ -7143,13 +7267,27 @@ var RESOLVER_MAP = {
   // vidhide
   "vidhide.com": resolve3,
   "minochinos.com": resolve3,
-  "mixdrop.to": resolveMixdrop
+  "mixdrop.to": resolveMixdrop,
+  "vidhigh-player.com": resolveVidhigh,
+  "vidhigh-embed.com": resolveVidhigh,
+  "vidhigh-stream.com": resolveVidhigh,
+  "do7go.com": resolveDoodstream,
+  "playmogo.com": resolveDoodstream,
+  "doodstream.com": resolveDoodstream,
+  "dood.la": resolveDoodstream,
+  "d0000d.com": resolveDoodstream,
+  "ds2play.com": resolveDoodstream,
+  "dsvplay.com": resolveDoodstream,
+  "myvidplay.com": resolveDoodstream,
+  "dooood.com": resolveDoodstream
 };
 var SERVER_LABELS = {
   "voe": "VOE",
   "streamwish": "StreamWish",
   "filemoon": "Filemoon",
-  "vidhide": "VidHide"
+  "vidhide": "VidHide",
+  "vidhigh": "VidHigh",
+  "doodstream": "Doodstream"
 };
 var LANG_PRIORITY = ["LAT", "ESP", "SUB"];
 function decryptEmbedLink(encryptedLink, aesKeyWordArray) {
@@ -7268,23 +7406,16 @@ function getStreams(tmdbId, mediaType, season, episode) {
       console.log(`[Embed69] ${dataLink.length} idiomas disponibles: ${dataLink.map((d) => d.video_language).join(", ")}`);
       let aesKey;
       try {
-        const challenge = html.match(/POW_CHALLENGE = '([^']+)'/)[1];
-        const difficulty = parseInt(html.match(/POW_DIFFICULTY = (\d+)/)[1]);
-        const salt = html.match(/POW_SALT = '([^']+)'/)[1];
-        const prefix = "0".repeat(difficulty);
-        let nonce = 0;
-        console.log(`[Embed69] Resolviendo PoW con CryptoJS (Dificultad: ${difficulty})...`);
-        while (true) {
-          const hashHex = import_crypto_js.default.SHA256(challenge + nonce).toString(import_crypto_js.default.enc.Hex);
-          if (hashHex.startsWith(prefix)) {
-            aesKey = import_crypto_js.default.SHA256(challenge + nonce + salt);
-            console.log(`[Embed69] PoW Resuelto. Nonce: ${nonce}`);
-            break;
-          }
-          nonce++;
+        const challengeMatch = html.match(/LINK_CHALLENGE\s*=\s*'([^']*)'/);
+        const saltMatch = html.match(/LINK_SALT\s*=\s*'([^']*)'/);
+        if (!challengeMatch || !saltMatch) {
+          console.log("[Embed69] No se encontr\xF3 LINK_CHALLENGE / LINK_SALT en el HTML");
+          return [];
         }
-      } catch (powError) {
-        console.log(`[Embed69] Error al resolver el PoW: ${powError.message}`);
+        aesKey = import_crypto_js.default.SHA256(challengeMatch[1] + saltMatch[1]);
+        console.log("[Embed69] Clave AES derivada de LINK_CHALLENGE + LINK_SALT");
+      } catch (keyError) {
+        console.log(`[Embed69] Error al derivar la clave AES: ${keyError.message}`);
         return [];
       }
       const byLang = {};

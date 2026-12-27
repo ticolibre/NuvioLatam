@@ -679,6 +679,22 @@ function getResolver(url) {
   return null;
 }
 // --- embed69 backend (PoW + AES, self-contained) ---
+function fetchRetry(url, opts, retries) {
+  return __async(this, null, function* () {
+    var max = retries == null ? 2 : retries;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return yield fetch(url, opts);
+      } catch (err) {
+        if (attempt >= max)
+          throw err;
+        yield new Promise(function(resolve) {
+          setTimeout(resolve, 300 * (attempt + 1));
+        });
+      }
+    }
+  });
+}
 function parseDataLink(html) {
   try {
     var match = html.match(/let\s+dataLink\s*=\s*(\[.+\]);/);
@@ -694,7 +710,7 @@ function resolveEmbed69Page(embedUrl) {
     // [{url, lang, servername}] decrypted but not host-resolved
     try {
       console.log(`[Pelisplus][Embed69] Página: ${embedUrl}`);
-      var pageResp = yield fetch(embedUrl, {
+      var pageResp = yield fetchRetry(embedUrl, {
         headers: { "User-Agent": UA, "Accept": "text/html", "Referer": "https://embed69.org/" },
         redirect: "follow"
       });
@@ -704,12 +720,11 @@ function resolveEmbed69Page(embedUrl) {
       var dataLink = parseDataLink(html);
       if (!dataLink || !dataLink.length)
         return [];
-      var chM = html.match(/POW_CHALLENGE = '([^']+)'/);
-      var diM = html.match(/POW_DIFFICULTY = (\d+)/);
-      var saM = html.match(/POW_SALT = '([^']+)'/);
-      if (!chM || !diM || !saM)
+      var chM = html.match(/LINK_CHALLENGE\s*=\s*'([^']*)'/);
+      var saM = html.match(/LINK_SALT\s*=\s*'([^']*)'/);
+      if (!chM || !saM)
         return [];
-      var aesKey = solveEmbed69Pow(chM[1], parseInt(diM[1]), saM[1]);
+      var aesKey = sha256Bytes(utf8Bytes(chM[1] + saM[1]));
       if (!aesKey)
         return [];
       var out = [];
@@ -807,7 +822,7 @@ function getTmdbTitles(tmdbId, mediaType) {
       `https://api.themoviedb.org/3/${endpoint}/${tmdbId}?api_key=${TMDB_API_KEY}&language=en-US`
     ];
     var results = yield Promise.all(urls.map(function(u) {
-      return fetch(u, { headers: { "User-Agent": UA } }).then(function(r) { return r.json(); }).catch(function() { return null; });
+      return fetchRetry(u, { headers: { "User-Agent": UA } }).then(function(r) { return r.json(); }).catch(function() { return null; });
     }));
     var titles = [];
     var year = "";
@@ -837,8 +852,10 @@ function parseSearchItem(tag) {
     href = BASE_URL + href;
   var raw = decodeHtml(t ? t[1] : "");
   var tm = raw.match(/VER (.+?) \((\d{4})\)/);
+  var slug = href.replace(/\/+$/, "").split("/").pop() || "";
   return {
     title: tm ? tm[1] : raw.replace(/^VER\s+/, "").replace(/\s+Online.*$/i, ""),
+    slug: slug.replace(/-/g, " "),
     year: tm ? tm[2] : "",
     href: href,
     isMovie: href.indexOf("/pelicula/") !== -1,
@@ -871,28 +888,33 @@ function searchSite(query, wantMovie) {
     }
   });
 }
+function scoreName(nc, nt) {
+  var score = 0;
+  if (nc === nt)
+    score += 600;
+  var ct = nt.split(" ").filter(Boolean);
+  var cr = nc.split(" ").filter(Boolean);
+  var common = 0;
+  for (var t = 0; t < ct.length; t++) {
+    if (cr.indexOf(ct[t]) !== -1)
+      common++;
+  }
+  score += common * 50;
+  if (ct.length > 0 && common === ct.length) {
+    var ratio = ct.length / Math.max(cr.length, 1);
+    score += ratio >= 0.6 ? 500 : ratio >= 0.4 ? 250 : 80;
+  }
+  return score;
+}
 function scoreResult(item, targets, year) {
   var best = -9999;
+  var nTitle = normalize(item.title);
+  var nSlug = normalize(item.slug || "");
   for (var i = 0; i < targets.length; i++) {
     var nt = normalize(targets[i]);
     if (!nt)
       continue;
-    var nc = normalize(item.title);
-    var score = 0;
-    if (nc === nt)
-      score += 600;
-    var ct = nt.split(" ").filter(Boolean);
-    var cr = nc.split(" ").filter(Boolean);
-    var common = 0;
-    for (var t = 0; t < ct.length; t++) {
-      if (cr.indexOf(ct[t]) !== -1)
-        common++;
-    }
-    score += common * 50;
-    if (ct.length > 0 && common === ct.length) {
-      var ratio = ct.length / Math.max(cr.length, 1);
-      score += ratio >= 0.6 ? 500 : ratio >= 0.4 ? 250 : 80;
-    }
+    var score = Math.max(scoreName(nTitle, nt), nSlug ? scoreName(nSlug, nt) : -9999);
     if (item.year && year) {
       if (item.year === year)
         score += 150;
@@ -913,6 +935,28 @@ function extractVideoUrls(pageHtml) {
       out.push(m[1]);
   }
   return out;
+}
+function extractEpisodeVideoUrls(html) {
+  var out = [];
+  var re = /data-src="([^"]+)"/g;
+  var m;
+  while ((m = re.exec(html)) !== null) {
+    var u = decodeHtml(m[1]);
+    if (u && out.indexOf(u) === -1)
+      out.push(u);
+  }
+  var vids = extractVideoUrls(html);
+  for (var i = 0; i < vids.length; i++) {
+    if (out.indexOf(vids[i]) === -1)
+      out.push(vids[i]);
+  }
+  return out;
+}
+function findEpisodeEndpoint(serieHtml) {
+  var m = serieHtml.match(/id="episode-area"[^>]*data-endpoint="([^"]+)"/);
+  if (!m)
+    m = serieHtml.match(/data-endpoint="([^"]+)"/);
+  return m ? decodeHtml(m[1]) : null;
 }
 function findEpisodeUrl(serieHtml, serieBase, season, episode) {
   var re = /href="([^"]*temporada[^"]*)"/g;
@@ -1024,12 +1068,30 @@ function getStreams(tmdbId, mediaType, season, episode) {
         if (!sRes.ok)
           return [];
         var serieHtml = yield sRes.text();
-        var epUrl = findEpisodeUrl(serieHtml, pageUrl, season, episode);
-        console.log(`[Pelisplus] Episodio: ${epUrl}`);
-        var eRes = yield fetch(epUrl, { headers: HEADERS, redirect: "follow" });
-        if (!eRes.ok)
-          return [];
-        videoUrls = extractVideoUrls(yield eRes.text());
+        var epEndpoint = findEpisodeEndpoint(serieHtml);
+        if (epEndpoint) {
+          var epUrl2 = epEndpoint.replace(/\/+$/, "") + "/" + parseInt(season) + "/" + parseInt(episode);
+          console.log(`[Pelisplus] Episodio: ${epUrl2}`);
+          var eRes2 = yield fetch(epUrl2, {
+            headers: Object.assign({}, HEADERS, {
+              "X-Requested-With": "XMLHttpRequest",
+              "Accept": "application/json",
+              "Referer": pageUrl
+            }),
+            redirect: "follow"
+          });
+          if (eRes2.ok) {
+            var epJson = yield eRes2.json().catch(function() { return null; });
+            var epHtml = epJson && epJson.data && epJson.data.html ? epJson.data.html : "";
+            videoUrls = extractEpisodeVideoUrls(epHtml);
+          }
+        } else {
+          var epUrl = findEpisodeUrl(serieHtml, pageUrl, season, episode);
+          console.log(`[Pelisplus] Episodio: ${epUrl}`);
+          var eRes = yield fetch(epUrl, { headers: HEADERS, redirect: "follow" });
+          if (eRes.ok)
+            videoUrls = extractVideoUrls(yield eRes.text());
+        }
       }
       if (!videoUrls.length) {
         console.log("[Pelisplus] Sin videos en página");
