@@ -41,6 +41,7 @@ const MANIFEST_PATH = path.join(ROOT, 'manifest.json');
 //   general -> movie/series sources (5 titles)
 //   anime   -> anime sources (5 series)
 //   cartoon -> cartoon sources (5 series)
+//   doramas -> dorama sources (5 series)
 //   extra   -> still available with --fixtures=..., not part of the score
 //
 // The score for a provider is OK / applicable titles within its suite.
@@ -187,6 +188,44 @@ const FIXTURES = [
     episode: 1,
   },
 
+  // --- doramas suite -------------------------------------------------------
+  {
+    key: 'onyourground',
+    suite: 'doramas',
+    label: 'On Your Ground',
+    tmdbId: '302986',
+    type: 'tv',
+    season: 1,
+    episode: 1,
+  },
+  {
+    key: 'purpledahlia',
+    suite: 'doramas',
+    label: 'Purple Dahlia',
+    tmdbId: '297430',
+    type: 'tv',
+    season: 1,
+    episode: 1,
+  },
+  {
+    key: 'gravityofher',
+    suite: 'doramas',
+    label: 'Gravity of Her',
+    tmdbId: '329492',
+    type: 'tv',
+    season: 1,
+    episode: 1,
+  },
+  {
+    key: 'usinwonderland',
+    suite: 'doramas',
+    label: 'Us in Wonderland',
+    tmdbId: '294484',
+    type: 'tv',
+    season: 1,
+    episode: 1,
+  },
+
   // --- extra fixtures (manual only) ---------------------------------------
   {
     key: 'aftersun',
@@ -212,6 +251,7 @@ const SUITE_KEYS = {
   general: ['obsession', 'backrooms', 'parasite', 'squidgame', 'toystory'],
   anime: ['blackclover', 'jujutsu', 'onepiece', 'demonslayer', 'sololeveling'],
   cartoon: ['bobesponja', 'dragonballz', 'simpsons', 'scooby', 'perrostontos'],
+  doramas: ['squidgame', 'onyourground', 'purpledahlia', 'gravityofher', 'usinwonderland'],
 };
 
 // Anime-only sources. Everything else defaults to the general suite.
@@ -228,6 +268,9 @@ const ANIME_PROVIDERS = new Set([
 
 // Fuentes solo de dibujos animados.
 const CARTOON_PROVIDERS = new Set(['lacartoons']);
+
+// Fuentes solo de doramas.
+const DORAMAS_PROVIDERS = new Set(['doramasflix']);
 
 function fixturesForSuite(suite) {
   const keys = SUITE_KEYS[suite];
@@ -279,7 +322,7 @@ function parseArgs(argv) {
   }
 
   if (opts.suite !== 'auto' && opts.suite !== 'all' && !SUITE_KEYS[opts.suite]) {
-    process.stderr.write(`Unknown suite: ${opts.suite}. Valid suites: auto, general, anime, cartoon, all\n`);
+    process.stderr.write(`Unknown suite: ${opts.suite}. Valid suites: auto, general, anime, cartoon, doramas, all\n`);
     opts.help = true;
   }
 
@@ -302,14 +345,16 @@ Modes:
 
 Options:
   --suite=auto        auto (default): anime providers use the anime suite,
-                      cartoon providers use the cartoon suite, the rest general.
+                      cartoon providers use the cartoon suite,
+                      doramas providers use the doramas suite, the rest general.
   --suite=general     Force the 5 general titles.
   --suite=anime       Force the 5 anime titles.
   --suite=cartoon     Force the 5 cartoon titles.
-  --suite=all         Force every fixture (general + anime + cartoon + extras).
+  --suite=doramas     Force the 5 doramas titles.
+  --suite=all         Force every fixture (general + anime + cartoon + doramas + extras).
   --only=a,b          Only run these providers (id or name, case-insensitive)
   --skip=a,b          Skip these providers
-  --fixtures=obsession,backrooms,parasite,squidgame,toystory,blackclover,jujutsu,onepiece,demonslayer,sololeveling,bobesponja,dragonballz,simpsons,scooby,perrostontos
+  --fixtures=obsession,backrooms,parasite,squidgame,toystory,blackclover,jujutsu,onepiece,demonslayer,sololeveling,bobesponja,dragonballz,simpsons,scooby,perrostontos,onyourground,purpledahlia,gravityofher,usinwonderland
                       Override the suite with an explicit fixture list
   --timeout=30000     Per-provider timeout in ms (default 30000)
   --concurrency=6     Providers running at once (default 6)
@@ -323,6 +368,7 @@ Suites:
   general (5)  Obsession, Backrooms, Parasite, Squid Game, Toy Story 5
   anime   (5)  Black Clover 2nd Season, Jujutsu Kaisen, One Piece, Demon Slayer, Solo Leveling
   cartoon (5)  Bob Esponja, Dragon Ball Z, Los Simpson, Scooby-Doo, 2 Perros Tontos
+  doramas (5)  Squid Game, On Your Ground, Purple Dahlia, Gravity of Her, Us in Wonderland
   extra   (2)  Aftersun, Hope — manual only, never part of the score
 
 Statuses:
@@ -409,7 +455,7 @@ function loadProviders() {
         name: s.name || id,
         filename: s.filename,
         supportedTypes: Array.isArray(s.supportedTypes) ? s.supportedTypes : ['movie', 'tv'],
-        suite: ANIME_PROVIDERS.has(id) ? 'anime' : CARTOON_PROVIDERS.has(id) ? 'cartoon' : 'general',
+        suite: ANIME_PROVIDERS.has(id) ? 'anime' : CARTOON_PROVIDERS.has(id) ? 'cartoon' : DORAMAS_PROVIDERS.has(id) ? 'doramas' : 'general',
       };
     });
 }
@@ -700,7 +746,7 @@ async function main() {
     for (const p of providers) {
       out(`  ${pad(p.name, 22)} ${dim(`(${p.id})`)}  ${p.suite}`);
     }
-    for (const suite of ['general', 'anime', 'cartoon', 'extra']) {
+    for (const suite of ['general', 'anime', 'cartoon', 'doramas', 'extra']) {
       const list = suite === 'extra' ? FIXTURES.filter((f) => f.suite === 'extra') : fixturesForSuite(suite);
       out(bold(`Fixtures — ${suite} (${list.length}):`));
       for (const f of list) {
@@ -729,7 +775,7 @@ async function main() {
     out(bold(`Nuvio Latam+ provider test — ${mode}`));
     if (mode === 'score') {
       out(
-        `Suites: general ${fixturesForSuite('general').length} titles · anime ${fixturesForSuite('anime').length} titles · cartoon ${fixturesForSuite('cartoon').length} titles` +
+        `Suites: general ${fixturesForSuite('general').length} titles · anime ${fixturesForSuite('anime').length} titles · cartoon ${fixturesForSuite('cartoon').length} titles · doramas ${fixturesForSuite('doramas').length} titles` +
           (opts.suite !== 'auto' ? ` · override: ${opts.suite}` : ''),
       );
       if (fixtureOverride) out(`Fixtures: ${fixtureOverride.map((f) => f.label).join(' · ')}`);
@@ -886,6 +932,7 @@ async function runScore(providers, fixtureOverride) {
           suites: {
             general: fixturesForSuite('general').map(fixtureMeta),
             anime: fixturesForSuite('anime').map(fixtureMeta),
+            doramas: fixturesForSuite('doramas').map(fixtureMeta),
           },
           effective: plan.map((p) => ({
             provider: p.provider.id,

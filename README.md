@@ -49,7 +49,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `cuevana` | ✅ | ✅ | 3/5 |
 | `deepflix` | ✅ | ✅ | 0/5 |
 | `detodopeliculas` | ✅ | ✅ | 3/5 |
-| `doramasflix` | ✅ | ✅ | 0/5 |
+| `doramasflix` | ❌ | ✅ | 5/5 ⭐ |
 | `embed69` | ✅ | ✅ | 0/5 |
 | `hdfull` | ✅ | ✅ | 3/5 |
 | `henaojara` | ✅ | ✅ | 1/5 |
@@ -74,10 +74,12 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 
 - Los providers de **anime** se prueban contra 5 anime: *Black Clover 2nd Season*, *Jujutsu Kaisen*, *One Piece*, *Demon Slayer* y *Solo Leveling*.
 - Los providers de **dibujos animados** se prueban contra 5 series: *Bob Esponja*, *Dragon Ball Z*, *Los Simpson*, *Scooby-Doo* y *2 Perros Tontos*.
+- Los providers de **doramas** se prueban contra 5 doramas: *Squid Game*, *On Your Ground*, *Purple Dahlia*, *Gravity of Her* y *Us in Wonderland*.
 - El resto se prueba contra 5 películas/series: *Obsession*, *Backrooms* (2026), *Parasite*, *Squid Game* y *Toy Story 5*.
 - `cinecalidad` solo soporta películas, así que su máximo aplicable es `4/4`.
 - `peliculasflix` también es solo de películas, así que su máximo aplicable es `4/4`.
 - `lacartoons` solo soporta series, y como es un sitio de dibujos animados se mide con la suite de cartoons.
+- `doramasflix` solo soporta series y se mide con la suite de doramas.
 - Última prueba: **27 dic 2026** (todos los providers), con `--score --timeout=30000 --concurrency=6`. El score es una foto del momento: los sitios cambian y un provider puede fallar de forma intermitente.
 
 ---
@@ -94,6 +96,7 @@ node test.js --score --json           # mismo test, salida JSON (para actualizar
 node test.js --suite=anime --matrix   # matriz de todos los providers contra los 5 anime
 node test.js --suite=cartoon --matrix # matriz contra los 5 dibujos animados
 node test.js --suite=general --matrix # matriz contra los 5 títulos generales
+node test.js --suite=doramas --matrix # matriz contra los 5 doramas
 node test.js --fixtures=squidgame     # un solo título, para todos los providers
 node test.js --only=jkanime -v        # un provider concreto, mostrando sus logs
 node test.js --list                   # ver providers, suites y títulos sin ejecutar nada

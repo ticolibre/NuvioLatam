@@ -51,7 +51,8 @@ function withSourceName(base, source) {
 // -> links_online -> resolvers).
 // Hermes-safe: no require(), no URL/URLSearchParams, no allSettled/any/matchAll.
 var TMDB_API_KEY = "439c478a771f35c05022f9feabcca01c";
-var GQL = "https://doraflix.fluxcedene.net/api/gql";
+var GQL = "https://user-api.seriesapi.co/graphql";
+var GQL_APP = "com.asiapp.doramasgo";
 var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 var GQL_HEADERS = {
   "User-Agent": UA,
@@ -76,6 +77,9 @@ function allSettled(promises) {
       function(e) { return { status: "rejected", reason: e }; }
     );
   }));
+}
+function sleep(ms) {
+  return new Promise(function(resolve) { setTimeout(resolve, ms); });
 }
 function normalize(str) {
   return (str || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -180,6 +184,52 @@ function b64toString(str) {
     return null;
   }
 }
+function b64UrlDecode(str) {
+  try {
+    var s = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4)
+      s += "=";
+    return atob(s);
+  } catch (e) {
+    return null;
+  }
+}
+function decodeEmbedLink(link) {
+  if (!link)
+    return link;
+  var m = String(link).match(/embedshortener\.co\/e\/([^?#]+)/i);
+  if (!m)
+    return link;
+  var parts = m[1].split(".");
+  if (parts.length < 2)
+    return link;
+  var payload = b64UrlDecode(parts[1]);
+  if (!payload)
+    return link;
+  try {
+    var obj = JSON.parse(payload);
+    if (obj && typeof obj.link === "string") {
+      var real = b64UrlDecode(obj.link);
+      if (real && /^https?:\/\//i.test(real))
+        return real;
+    }
+  } catch (e) {}
+  return link;
+}
+function unpackGeneric(data) {
+  var m = (data || "").match(/eval\(function\(p,a,c,k,e,d?\)\{[\s\S]*?\}\('([\s\S]*?)',(\d+),(\d+),'([\s\S]*?)'\.split\('\|'\)/);
+  if (!m)
+    return null;
+  var p = m[1];
+  var a = parseInt(m[2]);
+  var c = parseInt(m[3]);
+  var k = m[4].split("|");
+  while (c--) {
+    if (k[c])
+      p = p.replace(new RegExp("\\b" + c.toString(a) + "\\b", "g"), k[c]);
+  }
+  return p;
+}
 function getOrigin(u) {
   var m = (u || "").match(/^(https?:\/\/[^/]+)/i);
   return m ? m[1] : "";
@@ -233,31 +283,82 @@ function voeDecode(ct, luts) {
 function resolveVoe(embedUrl) {
   return __async(this, null, function* () {
     try {
-      var pageResp = yield fetch(embedUrl, {
-        headers: { "User-Agent": UA, "Accept": "text/html", "Referer": embedUrl },
-        redirect: "follow"
-      });
-      if (!pageResp.ok)
-        throw new Error(`HTTP ${pageResp.status}`);
-      var data = yield pageResp.text();
-      if (/permanentToken/i.test(data)) {
-        var m2 = data.match(/window\.location\.href\s*=\s*'([^']+)'/i);
-        if (m2) {
-          var r2 = yield fetch(m2[1], { headers: { "User-Agent": UA, "Referer": embedUrl }, redirect: "follow" });
-          if (r2.ok)
-            data = yield r2.text();
+      var current = embedUrl;
+      var data = "";
+      for (var hop = 0; hop < 3; hop++) {
+        var pageResp = yield fetch(current, {
+          headers: { "User-Agent": UA, "Accept": "text/html", "Referer": embedUrl },
+          redirect: "follow"
+        });
+        if (!pageResp.ok)
+          return null;
+        data = yield pageResp.text();
+        if (/permanentToken/i.test(data)) {
+          var nextM = data.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/i) || data.match(/location\.replace\(\s*['"]([^'"]+)['"]/i);
+          if (nextM) {
+            var nextUrl = nextM[1];
+            if (nextUrl.charAt(0) === "/")
+              nextUrl = getOrigin(current) + nextUrl;
+            if (nextUrl !== current) {
+              current = nextUrl;
+              continue;
+            }
+          }
         }
+        break;
       }
-      var rMain = data.match(/json">\s*\[\s*['"]([^'"]+)['"]\s*\]<\/script>\s*<script[^>]*src=['"]([^'"]+)['"]/i);
-      if (rMain) {
-        var loaderUrl = rMain[2].indexOf("http") === 0 ? rMain[2] : resolveUrl(rMain[2], embedUrl);
-        var jsData = yield fetch(loaderUrl, { headers: { "User-Agent": UA, "Referer": embedUrl }, redirect: "follow" }).then(function(r) { return r.ok ? r.text() : ""; });
-        var replMatch = jsData.match(/(\[(?:'[^']{1,10}'[\s,]*){4,12}\])/i) || jsData.match(/(\[(?:"[^"]{1,10}"[,\s]*){4,12}\])/i);
-        if (replMatch) {
-          var decoded = voeDecode(rMain[1], replMatch[1]);
-          if (decoded && (decoded.source || decoded.direct_access_url)) {
-            var url = decoded.source || decoded.direct_access_url;
-            return { url: url, quality: inferQuality(url), headers: { Referer: embedUrl } };
+      var payloadM = data.match(/<script[^>]*type=["']application\/json["'][^>]*>\s*(\[[\s\S]*?\])\s*<\/script>/i);
+      if (payloadM) {
+        var ct = null;
+        try {
+          var payloadArr = JSON.parse(payloadM[1]);
+          ct = Array.isArray(payloadArr) ? payloadArr[0] : payloadArr;
+        } catch (e) {}
+        if (ct) {
+          var srcs = [];
+          var srcRe = /<script[^>]+src=["']([^"']+)["'][^>]*>/gi;
+          var srcMatch;
+          var pageOrigin = getOrigin(current);
+          while ((srcMatch = srcRe.exec(data)) !== null) {
+            var src = srcMatch[1];
+            if (!src)
+              continue;
+            if (/^https?:/i.test(src)) {
+              if (getOrigin(src) !== pageOrigin)
+                continue;
+            } else if (src.charAt(0) === "/") {
+              src = pageOrigin + src;
+            } else {
+              src = resolveUrl(src, current);
+            }
+            if (src.indexOf("/js/loader") !== -1)
+              srcs.unshift(src);
+            else
+              srcs.push(src);
+          }
+          var seenSrc = {};
+          for (var si = 0; si < srcs.length && si < 8; si++) {
+            var scriptUrl = srcs[si];
+            if (seenSrc[scriptUrl])
+              continue;
+            seenSrc[scriptUrl] = true;
+            try {
+              var jsResp = yield fetch(scriptUrl, {
+                headers: { "User-Agent": UA, "Referer": current },
+                redirect: "follow"
+              });
+              if (!jsResp.ok)
+                continue;
+              var jsData = yield jsResp.text();
+              var lutsList = jsData.match(/\[(?:'[^']{1,12}'[\s,]*){3,16}\]/g) || [];
+              for (var li = 0; li < lutsList.length; li++) {
+                var decoded = voeDecode(ct, lutsList[li]);
+                if (decoded && (decoded.source || decoded.direct_access_url)) {
+                  var outUrl = decoded.source || decoded.direct_access_url;
+                  return { url: outUrl, quality: inferQuality(outUrl), headers: { "User-Agent": UA, "Referer": current } };
+                }
+              }
+            } catch (jsErr) {}
           }
         }
       }
@@ -274,10 +375,9 @@ function resolveVoe(embedUrl) {
         if (url2.indexOf("aHR0") === 0) {
           try {
             url2 = atob(url2);
-          } catch (e) {
-          }
+          } catch (e) {}
         }
-        return { url: url2, quality: inferQuality(url2), headers: { Referer: embedUrl } };
+        return { url: url2, quality: inferQuality(url2), headers: { "User-Agent": UA, "Referer": current } };
       }
       return null;
     } catch (err) {
@@ -453,44 +553,116 @@ function resolveGoodstream(embedUrl) {
 function resolveOkru(embedUrl) {
   return __async(this, null, function* () {
     try {
-      console.log(`[DoramasFlix][OkRu] Resolviendo: ${embedUrl}`);
       var raw = yield fetch(embedUrl, {
         headers: { "User-Agent": UA, "Accept": "text/html", "Referer": "https://ok.ru/" },
         redirect: "follow"
-      }).then(function(r) { return r.text(); });
-      if (raw.indexOf("copyrightsRestricted") !== -1 || raw.indexOf("COPYRIGHTS_RESTRICTED") !== -1 || raw.indexOf("LIMITED_ACCESS") !== -1 || raw.indexOf("notFound") !== -1 || raw.indexOf("urls") === -1) {
-        console.log("[DoramasFlix][OkRu] Video no disponible o eliminado");
+      }).then(function(r) { return r.ok ? r.text() : ""; });
+      if (!raw || raw.indexOf("copyrightsRestricted") !== -1 || raw.indexOf("COPYRIGHTS_RESTRICTED") !== -1 || raw.indexOf("LIMITED_ACCESS") !== -1 || raw.indexOf("notFound") !== -1)
         return null;
+      var QUALITY_ORDER = ["full", "hd", "sd", "low", "lowest", "mobile"];
+      var QUALITY_MAP = { full: "1080p", hd: "720p", sd: "480p", low: "360p", lowest: "240p", mobile: "144p" };
+      var pick = function(videos) {
+        var best = null;
+        var bestRank = 99;
+        for (var i = 0; i < videos.length; i++) {
+          var v = videos[i];
+          if (!v || typeof v.url !== "string" || v.url.indexOf("http") !== 0)
+            continue;
+          var nm = String(v.name || "").toLowerCase();
+          var rank = QUALITY_ORDER.indexOf(nm);
+          if (rank === -1)
+            rank = 50;
+          if (rank < bestRank) {
+            bestRank = rank;
+            best = v;
+          }
+        }
+        return best;
+      };
+      var optM = raw.match(/data-options=(["'])([\s\S]*?)\1/i);
+      if (optM) {
+        var decoded = optM[2].replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        try {
+          var opts = JSON.parse(decoded);
+          var md = opts && opts.flashvars && opts.flashvars.metadata;
+          if (typeof md === "string") {
+            try {
+              md = JSON.parse(md);
+            } catch (eMd) {
+              md = null;
+            }
+          }
+          if (md && Array.isArray(md.videos) && md.videos.length) {
+            var best = pick(md.videos);
+            if (best) {
+              var bestName = String(best.name || "").toLowerCase();
+              return { url: best.url, quality: QUALITY_MAP[bestName] || "HD", headers: { "User-Agent": UA, "Referer": "https://ok.ru/" } };
+            }
+          }
+          if (md && typeof md.hlsManifestUrl === "string" && md.hlsManifestUrl.indexOf("http") === 0)
+            return { url: md.hlsManifestUrl, quality: "HD", headers: { "User-Agent": UA, "Referer": "https://ok.ru/" } };
+        } catch (eJson) {}
       }
       var data = raw.replace(/\\&quot;/g, '"').replace(/\\u0026/g, "&").replace(/\\/g, "");
       var re = /"name":"([^"]+)","url":"([^"]+)"/g;
       var m;
       var videos = [];
       while ((m = re.exec(data)) !== null) {
-        var type = m[1];
-        var url = m[2];
-        if (type.toLowerCase().indexOf("mobile") === -1 && url.indexOf("http") === 0)
-          videos.push({ type: type, url: url });
+        if (m[1].toLowerCase().indexOf("mobile") === -1 && m[2].indexOf("http") === 0)
+          videos.push({ type: m[1], url: m[2] });
       }
       if (!videos.length)
         return null;
-      var QUALITY_ORDER = ["full", "hd", "sd", "low", "lowest"];
       videos.sort(function(a, b) {
-        var ai = -1, bi = -1;
-        for (var i = 0; i < QUALITY_ORDER.length; i++) {
-          if (ai === -1 && a.type.toLowerCase().indexOf(QUALITY_ORDER[i]) !== -1)
-            ai = i;
-          if (bi === -1 && b.type.toLowerCase().indexOf(QUALITY_ORDER[i]) !== -1)
-            bi = i;
-        }
+        var ai = QUALITY_ORDER.indexOf(String(a.type || "").toLowerCase());
+        var bi = QUALITY_ORDER.indexOf(String(b.type || "").toLowerCase());
         return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
       });
-      var best = videos[0];
-      var QUALITY_MAP = { full: "1080p", hd: "720p", sd: "480p", low: "360p", lowest: "240p" };
+      var bestLegacy = videos[0];
       return {
-        url: best.url,
-        quality: QUALITY_MAP[best.type] || best.type,
+        url: bestLegacy.url,
+        quality: QUALITY_MAP[String(bestLegacy.type || "").toLowerCase()] || bestLegacy.type,
         headers: { "User-Agent": UA, "Referer": "https://ok.ru/" }
+      };
+    } catch (e) {
+      return null;
+    }
+  });
+}
+function resolveUqload(embedUrl, pageUrl) {
+  return __async(this, null, function* () {
+    try {
+      var resp = yield fetch(embedUrl, {
+        headers: { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml", "Referer": pageUrl || "https://doramasflix.co/" },
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        return null;
+      var html = yield resp.text();
+      var unpacked = unpackGeneric(html);
+      if (!unpacked)
+        return null;
+      var url = null;
+      var fm = unpacked.match(/file\s*:\s*["']([^"']+)["']/i);
+      if (fm && fm[1].indexOf("http") === 0)
+        url = fm[1];
+      if (!url) {
+        var mm = unpacked.match(/https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/i);
+        if (mm)
+          url = mm[0];
+      }
+      if (!url) {
+        var mp = unpacked.match(/https?:\/\/[^"'\s\\]+\.mp4[^"'\s\\]*/i);
+        if (mp)
+          url = mp[0];
+      }
+      if (!url || url.indexOf("http") !== 0)
+        return null;
+      var origin = getOrigin(resp.url || embedUrl);
+      return {
+        url: url,
+        quality: inferQuality(url),
+        headers: { "User-Agent": UA, "Referer": origin + "/" }
       };
     } catch (e) {
       return null;
@@ -534,9 +706,49 @@ function resolveMixdrop(embedUrl) {
     }
   });
 }
+function resolveStreamtape(embedUrl) {
+  return __async(this, null, function* () {
+    try {
+      var resp = yield fetch(embedUrl, {
+        headers: { "User-Agent": UA, "Accept": "text/html", "Referer": "https://doramasflix.co/" },
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        return null;
+      var html = yield resp.text();
+      var url = null;
+      var m = html.match(/getElementById\(['"]robotlink['"]\)\.innerHTML\s*=\s*['"]([^'"]+)['"]\s*\+\s*\(['"]([^'"]+)['"]\)\.substring\((\d+)\)\.substring\((\d+)\)/i);
+      if (m) {
+        var lit = m[2].substring(parseInt(m[3])).substring(parseInt(m[4]));
+        var full = m[1] + lit;
+        if (full.indexOf("//") === 0)
+          url = "https:" + full;
+        else if (/^https?:\/\//i.test(full))
+          url = full;
+        else if (full.charAt(0) === "/")
+          url = getOrigin(resp.url || embedUrl) + full;
+      }
+      if (!url) {
+        var rm = html.match(/id=["']robotlink["'][^>]*>\s*([^<]+)/i);
+        if (rm) {
+          var rv = rm[1].trim();
+          if (rv.indexOf("//") === 0)
+            url = "https:" + rv;
+          else if (rv.charAt(0) === "/")
+            url = getOrigin(resp.url || embedUrl) + rv.replace(/^\/streamtape\.com/i, "");
+        }
+      }
+      if (!url || !/^https?:\/\//i.test(url))
+        return null;
+      return { url: url, quality: inferQuality(url), headers: { "User-Agent": UA, "Referer": embedUrl } };
+    } catch (e) {
+      return null;
+    }
+  });
+}
 function getResolver(url) {
   var low = (url || "").toLowerCase();
-  if (low.indexOf("voe.sx") !== -1)
+  if (low.indexOf("voe.sx") !== -1 || low.indexOf("voe.st") !== -1)
     return { fn: resolveVoe, label: "VOE" };
   if (low.indexOf("goodstream") !== -1)
     return { fn: resolveGoodstream, label: "GoodStream" };
@@ -546,10 +758,14 @@ function getResolver(url) {
     return { fn: resolveOkru, label: "OkRu" };
   if (low.indexOf("streamwish.") !== -1 || low.indexOf("strwish.") !== -1 || low.indexOf("hlswish.") !== -1 || low.indexOf("hglink.to") !== -1 || low.indexOf("vibuxer.") !== -1)
     return { fn: resolveStreamwish, label: "StreamWish" };
-  if (low.indexOf("vidhide") !== -1 || low.indexOf("filelions.") !== -1 || low.indexOf("dintezuvio.") !== -1)
+  if (low.indexOf("vidhide") !== -1 || low.indexOf("filelions.") !== -1 || low.indexOf("dintezuvio.") !== -1 || low.indexOf("callistanise.") !== -1)
     return { fn: resolveVidhide, label: "VidHide" };
-  if (low.indexOf("mixdrop") !== -1)
+  if (low.indexOf("mixdrop") !== -1 || low.indexOf("mixdroop") !== -1 || low.indexOf("mxdrop") !== -1 || low.indexOf("m1xdrop") !== -1)
     return { fn: resolveMixdrop, label: "MixDrop" };
+  if (low.indexOf("uqload") !== -1)
+    return { fn: resolveUqload, label: "Uqload" };
+  if (low.indexOf("streamtape.") !== -1)
+    return { fn: resolveStreamtape, label: "Streamtape" };
   return null;
 }
 function langInfo(langId) {
@@ -563,22 +779,54 @@ function langInfo(langId) {
 // --- GraphQL API ---
 function gqlOp(operationName, variables, query) {
   return __async(this, null, function* () {
-    var res = yield fetch(GQL, {
-      method: "POST",
-      headers: GQL_HEADERS,
-      body: JSON.stringify({ operationName: operationName, variables: variables, query: query }),
-      redirect: "follow"
-    });
-    if (!res.ok)
-      throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    var lastErr = null;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        var res = yield fetch(GQL, {
+          method: "POST",
+          headers: GQL_HEADERS,
+          body: JSON.stringify({ operationName: operationName, variables: variables, query: query }),
+          redirect: "follow"
+        });
+        if (res.status === 429) {
+          lastErr = new Error("HTTP 429");
+          if (attempt < 2) {
+            yield sleep(2000 + attempt * 3000);
+            continue;
+          }
+          throw lastErr;
+        }
+        if (!res.ok)
+          throw new Error(`HTTP ${res.status}`);
+        var json = yield res.json();
+        var errs = json && json.errors;
+        if (errs && errs.length) {
+          var msg = "";
+          for (var ei = 0; ei < errs.length; ei++)
+            msg += " " + ((errs[ei] && errs[ei].message) || "");
+          if (/ThrottlerException|Too Many Requests|rate limit/i.test(msg) && attempt < 2) {
+            lastErr = new Error("Throttled");
+            yield sleep(2000 + attempt * 3000);
+            continue;
+          }
+        }
+        return json;
+      } catch (e) {
+        lastErr = e;
+        if (attempt < 2) {
+          yield sleep(1500);
+          continue;
+        }
+      }
+    }
+    throw lastErr || new Error("GraphQL request failed");
   });
 }
-var Q_SEARCH = "query searchAll($input: String!) {\n  searchDorama(input: $input, limit: 5) {\n    _id\n    slug\n    name\n    name_es\n    poster_path\n    isTVShow\n    poster\n    first_air_date\n    __typename\n  }\n  searchMovie(input: $input, limit: 5) {\n    _id\n    name\n    name_es\n    slug\n    poster_path\n    poster\n    release_date\n    __typename\n  }\n}";
-var Q_DETAIL_MOVIE = "query detailMovieExtra($slug: String!) {\n  detailMovie(filter: {slug: $slug}) {\n    name\n    name_es\n    links_online\n  }\n}";
-var Q_LIST_SEASONS = "query listSeasons($serie_id: MongoID!) {\n  listSeasons(sort: NUMBER_ASC, filter: {serie_id: $serie_id}) {\n    slug\n    season_number\n  }\n}";
-var Q_LIST_EPISODES = "query listEpisodesPagination($page: Int!, $serie_id: MongoID!, $season_number: Float!) {\n  paginationEpisode(\n    page: $page\n    perPage: 1000\n    sort: NUMBER_ASC\n    filter: {type_serie: \"dorama\", serie_id: $serie_id, season_number: $season_number}\n  ) {\n       items {\n      _id\n      name\n      episode_number\n      season_number\n      slug\n    }\n    pageInfo {\n      hasNextPage\n    }\n  }\n}";
-var Q_EP_LINKS = "query GetEpisodeLinks($episode_slug: String!) {\n  detailEpisode(filter: {slug: $episode_slug, type_serie: \"dorama\"}) {\n    links_online\n   }\n}";
+var Q_SEARCH = "query SearchFull($input: String!) {\n  searchFullDoramas(input: $input, page: 1, perPage: 12) {\n    count\n    items {\n      _id\n      slug\n      name\n      name_es\n      original_name\n      poster_path\n      first_air_date\n      isTVShow\n    }\n  }\n  searchFullMovies(input: $input, page: 1, perPage: 12) {\n    count\n    items {\n      _id\n      slug\n      name\n      name_es\n      original_name\n      poster_path\n      release_date\n    }\n  }\n}";
+var Q_MOVIE_LINKS = "query MovieLinks($movie_id: ID!) {\n  getMovieLinks(id: $movie_id, app: \"" + GQL_APP + "\") {\n    links_online {\n      lang\n      link\n      page\n      server\n      is_recommended\n      subtitles {\n        language_code\n        type\n      }\n    }\n  }\n}";
+var Q_LIST_SEASONS = "query ListSeasons($serie_id: String!) {\n  listSeasons(sort: NUMBER_ASC, filter: {serie_id: $serie_id}) {\n    _id\n    slug\n    season_number\n    name\n  }\n}";
+var Q_LIST_EPISODES = "query EpisodesPagination($page: Int!, $serie_id: ID!, $season_number: Int!) {\n  paginationEpisode(\n    page: $page\n    limit: 100\n    sort: NUMBER_ASC\n    filter: {serie_id: $serie_id, season_number: $season_number}\n  ) {\n    items {\n      _id\n      name\n      episode_number\n      season_number\n      slug\n    }\n    pageInfo {\n      hasNextPage\n    }\n  }\n}";
+var Q_EP_LINKS = "query EpisodeLinksOnline($episode_id: ID!) {\n  getEpisodeLinks(id: $episode_id, app: \"" + GQL_APP + "\") {\n    links_online {\n      server\n      lang\n      link\n      _id\n      is_recommended\n      subtitles {\n        language_code\n        type\n        label\n        origin\n      }\n    }\n  }\n}";
 function getTmdbInfo(tmdbId, mediaType) {
   return __async(this, null, function* () {
     var endpoint = mediaType === "movie" ? "movie" : "tv";
@@ -615,6 +863,7 @@ function getTmdbInfo(tmdbId, mediaType) {
 function processLink(link, langId) {
   return __async(this, null, function* () {
     try {
+      link = decodeEmbedLink(link);
       if (!link || link.indexOf("http") !== 0 || link.indexOf("magnet:") === 0)
         return null;
       var r = getResolver(link);
@@ -682,30 +931,26 @@ function getStreams(tmdbId, mediaType, season, episode) {
         return [];
       }
       var queries = [];
-      for (var qi = 0; qi < titles.length; qi++) {
-        if (queries.indexOf(titles[qi]) === -1)
-          queries.push(titles[qi]);
-        var hy = hyphenate(titles[qi]);
-        if (hy && queries.indexOf(hy) === -1)
-          queries.push(hy);
+      var seenQ = {};
+      for (var qi = 0; qi < titles.length && queries.length < 2; qi++) {
+        var qn = normalize(titles[qi]);
+        if (!qn || seenQ[qn])
+          continue;
+        seenQ[qn] = true;
+        queries.push(titles[qi]);
       }
       var candidates = [];
       for (var sqi = 0; sqi < queries.length; sqi++) {
         var sres = null;
         try {
-          sres = yield gqlOp("searchAll", { input: queries[sqi] }, Q_SEARCH);
+          sres = yield gqlOp("SearchFull", { input: queries[sqi] }, Q_SEARCH);
         } catch (e) {
           continue;
         }
         var sdata = (sres && sres.data) || {};
-        var lists = (sdata.searchDorama || []).concat(sdata.searchMovie || []);
+        var lists = wantMovie ? ((sdata.searchFullMovies && sdata.searchFullMovies.items) || []) : ((sdata.searchFullDoramas && sdata.searchFullDoramas.items) || []);
         for (var ci = 0; ci < lists.length; ci++) {
           var item = lists[ci] || {};
-          var isMovie = item.__typename === "Movie";
-          if (wantMovie && !isMovie)
-            continue;
-          if (!wantMovie && isMovie)
-            continue;
           var dup = false;
           for (var di = 0; di < candidates.length; di++) {
             if (candidates[di]._id && candidates[di]._id === item._id) {
@@ -716,6 +961,21 @@ function getStreams(tmdbId, mediaType, season, episode) {
           if (!dup)
             candidates.push(item);
         }
+        var strong = false;
+        for (var cj = 0; cj < candidates.length && !strong; cj++) {
+          var cnames = [candidates[cj].name, candidates[cj].name_es, candidates[cj].original_name].filter(Boolean);
+          var cscore = -9999;
+          for (var cn = 0; cn < cnames.length; cn++) {
+            var cs = scoreName(cnames[cn], titles);
+            if (cs > cscore)
+              cscore = cs;
+          }
+          var cdate = wantMovie ? candidates[cj].release_date : candidates[cj].first_air_date;
+          if (cscore + yearScore(cdate, tmdbYear) >= MIN_SCORE)
+            strong = true;
+        }
+        if (strong)
+          break;
       }
       if (!candidates.length) {
         console.log("[DoramasFlix] Sin resultados en búsqueda");
@@ -726,7 +986,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
       var bestScore = -9999;
       var bestNameScore = -9999;
       for (var bi = 0; bi < candidates.length; bi++) {
-        var cands = [candidates[bi].name, candidates[bi].name_es].filter(Boolean);
+        var cands = [candidates[bi].name, candidates[bi].name_es, candidates[bi].original_name].filter(Boolean);
         var sc = -9999;
         for (var ni = 0; ni < cands.length; ni++) {
           var s2 = scoreName(cands[ni], names);
@@ -750,11 +1010,11 @@ function getStreams(tmdbId, mediaType, season, episode) {
       console.log(`[DoramasFlix] Seleccionado: "${best.name}" score=${bestScore} (nombre=${bestNameScore}${tmdbYear ? `, año TMDB ${tmdbYear}` : ""})`);
       var links = [];
       if (wantMovie) {
-        var dres = yield gqlOp("detailMovieExtra", { slug: best.slug }, Q_DETAIL_MOVIE);
-        var dm = (dres && dres.data && dres.data.detailMovie) || {};
-        links = dm.links_online || [];
+        var mres = yield gqlOp("MovieLinks", { movie_id: best._id }, Q_MOVIE_LINKS);
+        var ml = (mres && mres.data && mres.data.getMovieLinks) || {};
+        links = ml.links_online || [];
       } else {
-        var seasonsRes = yield gqlOp("listSeasons", { serie_id: best._id }, Q_LIST_SEASONS);
+        var seasonsRes = yield gqlOp("ListSeasons", { serie_id: best._id }, Q_LIST_SEASONS);
         var seasons = ((seasonsRes && seasonsRes.data && seasonsRes.data.listSeasons) || []);
         var targetSeason = null;
         for (var si = 0; si < seasons.length; si++) {
@@ -765,19 +1025,21 @@ function getStreams(tmdbId, mediaType, season, episode) {
         }
         var seasonList = targetSeason ? [targetSeason] : seasons;
         var epSlug = null;
+        var epId = null;
         for (var sj = 0; sj < seasonList.length && !epSlug; sj++) {
-          var sn = seasonList[sj].season_number;
+          var sn = parseInt(seasonList[sj].season_number) || 0;
           var page = 1;
           var hasNext = true;
           var guard = 0;
           while (hasNext && guard < 5 && !epSlug) {
             guard++;
-            var epres = yield gqlOp("listEpisodesPagination", { serie_id: best._id, season_number: sn, page: page }, Q_LIST_EPISODES);
+            var epres = yield gqlOp("EpisodesPagination", { serie_id: best._id, season_number: sn, page: page }, Q_LIST_EPISODES);
             var pag = (epres && epres.data && epres.data.paginationEpisode) || {};
             var items = pag.items || [];
             for (var ek = 0; ek < items.length; ek++) {
               if (parseInt(items[ek].season_number) === parseInt(season) && parseInt(items[ek].episode_number) === parseInt(episode)) {
                 epSlug = items[ek].slug;
+                epId = items[ek]._id;
                 break;
               }
             }
@@ -785,12 +1047,12 @@ function getStreams(tmdbId, mediaType, season, episode) {
             page++;
           }
         }
-        if (!epSlug) {
+        if (!epId) {
           console.log("[DoramasFlix] Episodio no encontrado");
           return [];
         }
-        var lres = yield gqlOp("GetEpisodeLinks", { episode_slug: epSlug }, Q_EP_LINKS);
-        var dep = (lres && lres.data && lres.data.detailEpisode) || {};
+        var lres = yield gqlOp("EpisodeLinksOnline", { episode_id: epId }, Q_EP_LINKS);
+        var dep = (lres && lres.data && lres.data.getEpisodeLinks) || {};
         links = dep.links_online || [];
       }
       if (!links.length) {

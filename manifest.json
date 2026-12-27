@@ -181,10 +181,9 @@
       "id": "doramasflix",
       "name": "DoramasFlix",
       "description": "Streams en Español desde doramasflix.co",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
-        "movie",
         "tv"
       ],
       "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/doramasflix.js",
