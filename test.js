@@ -749,7 +749,7 @@ async function main() {
     try {
       require.resolve('crypto-js');
     } catch {
-      out(yellow('Warning: crypto-js is not installed; AresHD, MonosChinos and SoloLatino will fail to load.'));
+      out(yellow('Warning: crypto-js is not installed; AresHD and MonosChinos will fail to load.'));
       out(yellow('         Run: npm install crypto-js'));
     }
     out('');

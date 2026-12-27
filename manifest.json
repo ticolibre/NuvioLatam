@@ -338,22 +338,6 @@
       ]
     },
     {
-      "id": "sololatino",
-      "name": "SoloLatino",
-      "description": "Streams en Español desde sololatino.net",
-      "version": "1.0.0",
-      "author": "Droydr13",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/sololatino.js",
-      "enabled": true,
-      "contentLanguage": [
-        "es"
-      ]
-    },
-    {
       "id": "deepflix",
       "name": "DeepFlix",
       "description": "Streams en Español desde el portal DeepFlix (mg.homelabx.qzz.io)",

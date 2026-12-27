@@ -67,7 +67,6 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `pelisplus` | ✅ | ✅ | 0/5 |
 | `seriesflix` | ✅ | ✅ | 0/5 |
 | `seriesmetro` | ✅ | ✅ | 4/5 |
-| `sololatino` | ✅ | ✅ | 0/5 |
 | `tioanime` | ✅ | ✅ | 0/5 |
 
 **Qué se probó:** a cada provider se le pasó el ID de TMDB de cada título y se llamó `getStreams(tmdbId, tipo, temporada, episodio)`. Un título cuenta como aprobado si devolvió al menos un stream con `url` o `infoHash`; `EMPTY`, `TIMEOUT` y `ERROR` cuentan como fallo.
