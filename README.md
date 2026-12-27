@@ -27,7 +27,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 1. Abre Nuvio y ve a **Profile → Content & Discovery → Plugins**
 2. Agrega la manifest URL:
    ```
-   https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/manifest.json
+   https://streams.ticolibre.com/plugins/nuvio-latam/manifest.json
    ```
 3. Haz clic en **Install Plugins repository**
 
@@ -41,34 +41,34 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `allcalidad` | ✅ | ✅ | 5/5 ⭐ |
 | `animeav1` | ✅ | ✅ | 3/5 |
 | `animed23` | ✅ | ✅ | 1/5 |
-| `animejl` | ✅ | ✅ | 4/5 |
+| `animejl` | ✅ | ✅ | 1/5 |
 | `areshd` | ✅ | ✅ | 2/5 |
 | `cinecalidad` | ✅ | ❌ | 3/4 |
-| `cinehax` | ✅ | ✅ | 5/5 ⭐ |
-| `cinehaxplus` | ✅ | ✅ | 1/5 |
+| `cinehax` | ✅ | ✅ | 0/5 |
+| `cinehaxplus` | ✅ | ✅ | 0/5 |
 | `cinehdplus` | ✅ | ✅ | 4/5 |
-| `cuevana` | ✅ | ✅ | 4/5 |
-| `deepflix` | ✅ | ✅ | 5/5 ⭐ |
+| `cuevana` | ✅ | ✅ | 3/5 |
+| `deepflix` | ✅ | ✅ | 0/5 |
 | `detodopeliculas` | ✅ | ✅ | 3/5 |
-| `doramasflix` | ✅ | ✅ | 2/5 |
-| `embed69` | ✅ | ✅ | 4/5 |
-| `hdfull` | ✅ | ✅ | 5/5 ⭐ |
-| `henaojara` | ✅ | ✅ | 3/5 |
-| `jkanime` | ✅ | ✅ | 3/5 |
-| `lacartoons` | ❌ | ✅ | 5/5 ⭐ |
-| `lamovie` | ✅ | ✅ | 4/5 |
-| `latanime` | ✅ | ✅ | 4/5 |
+| `doramasflix` | ✅ | ✅ | 0/5 |
+| `embed69` | ✅ | ✅ | 0/5 |
+| `hdfull` | ✅ | ✅ | 4/5 |
+| `henaojara` | ✅ | ✅ | 1/5 |
+| `jkanime` | ✅ | ✅ | 2/5 |
+| `lacartoons` | ❌ | ✅ | 3/5 |
+| `lamovie` | ✅ | ✅ | 0/5 |
+| `latanime` | ✅ | ✅ | 0/5 |
 | `max` | ✅ | ✅ | 5/5 ⭐ |
-| `monoschinos` | ✅ | ✅ | 4/5 |
+| `monoschinos` | ✅ | ✅ | 1/5 |
 | `peliculasflix` | ✅ | ❌ | 1/4 |
 | `pelispanda` | ✅ | ✅ | 5/5 ⭐ |
 | `pelispedia` | ✅ | ✅ | 5/5 ⭐ |
 | `pelisforte` | ✅ | ✅ | 3/5 |
-| `pelisplus` | ✅ | ✅ | 2/5 |
-| `seriesflix` | ✅ | ✅ | 4/5 |
+| `pelisplus` | ✅ | ✅ | 0/5 |
+| `seriesflix` | ✅ | ✅ | 0/5 |
 | `seriesmetro` | ✅ | ✅ | 4/5 |
-| `sololatino` | ✅ | ✅ | 5/5 ⭐ |
-| `tioanime` | ✅ | ✅ | 1/5 |
+| `sololatino` | ✅ | ✅ | 0/5 |
+| `tioanime` | ✅ | ✅ | 0/5 |
 
 **Qué se probó:** a cada provider se le pasó el ID de TMDB de cada título y se llamó `getStreams(tmdbId, tipo, temporada, episodio)`. Un título cuenta como aprobado si devolvió al menos un stream con `url` o `infoHash`; `EMPTY`, `TIMEOUT` y `ERROR` cuentan como fallo.
 
@@ -80,7 +80,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 - `cinecalidad` solo soporta películas, así que su máximo aplicable es `4/4`.
 - `peliculasflix` también es solo de películas, así que su máximo aplicable es `4/4`.
 - `lacartoons` solo soporta series, y como es un sitio de dibujos animados se mide con la suite de cartoons.
-- Última prueba: **9 nov 2026** (resto de providers), **10 nov 2026** (`peliculasflix` y `hdfull`) y **13 nov 2026** (`pelispanda`, `lacartoons` y `animed23`), con `--score --timeout=30000 --concurrency=8`. `hdfull` se midió aparte con `--timeout=60000 --concurrency=1`. El score es una foto del momento: los sitios cambian y un provider puede fallar de forma intermitente.
+- Última prueba: **26 dic 2026** (todos los providers), con `--score --timeout=30000 --concurrency=6`. El score es una foto del momento: los sitios cambian y un provider puede fallar de forma intermitente.
 
 ---
 

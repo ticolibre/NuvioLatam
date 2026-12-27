@@ -454,9 +454,20 @@ function clip(text, max = 140) {
 
 const moduleCache = new Map();
 
+function resolveProviderPath(filename) {
+  if (/^https?:\/\//i.test(filename)) {
+    const pathname = decodeURIComponent(new URL(filename).pathname);
+    const marker = '/providers/';
+    const at = pathname.lastIndexOf(marker);
+    const rel = at >= 0 ? pathname.slice(at + 1) : path.basename(pathname);
+    return path.resolve(ROOT, rel);
+  }
+  return path.resolve(ROOT, filename);
+}
+
 function loadModule(provider) {
   if (moduleCache.has(provider.filename)) return moduleCache.get(provider.filename);
-  const fullPath = path.resolve(ROOT, provider.filename);
+  const fullPath = resolveProviderPath(provider.filename);
   let mod;
   try {
     mod = require(fullPath);

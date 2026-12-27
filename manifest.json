@@ -12,7 +12,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/max.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/max.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -27,7 +27,7 @@
       "supportedTypes": [
         "movie"
       ],
-      "filename": "providers/cinecalidad.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cinecalidad.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -43,7 +43,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/lamovie.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/lamovie.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -59,7 +59,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/seriesmetro.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/seriesmetro.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -75,7 +75,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/peliserieshoy.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/peliserieshoy.js",
       "enabled": false,
       "contentLanguage": [
         "es"
@@ -91,7 +91,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/embed69.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/embed69.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -107,7 +107,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/cuevana.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cuevana.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -123,7 +123,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/pelisplus.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/pelisplus.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -139,7 +139,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/pelispedia.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/pelispedia.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -155,7 +155,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/pelisforte.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/pelisforte.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -171,7 +171,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/allcalidad.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/allcalidad.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -187,7 +187,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/doramasflix.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/doramasflix.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -203,7 +203,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/tioanime.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/tioanime.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -219,7 +219,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/animeav1.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/animeav1.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -235,7 +235,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/animejl.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/animejl.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -251,7 +251,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/jkanime.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/jkanime.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -267,7 +267,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/henaojara.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/henaojara.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -283,7 +283,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/latanime.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/latanime.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -299,7 +299,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/seriesflix.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/seriesflix.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -315,7 +315,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/areshd.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/areshd.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -331,7 +331,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/monoschinos.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/monoschinos.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -347,7 +347,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/sololatino.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/sololatino.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -363,7 +363,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/deepflix.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/deepflix.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -379,7 +379,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/cinehaxplus.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cinehaxplus.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -395,7 +395,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/cinehdplus.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cinehdplus.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -411,7 +411,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/cinehax.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cinehax.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -427,7 +427,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/7movies.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/7movies.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -443,7 +443,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/detodopeliculas.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/detodopeliculas.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -458,7 +458,7 @@
       "supportedTypes": [
         "movie"
       ],
-      "filename": "providers/peliculasflix.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/peliculasflix.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -474,7 +474,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/hdfull.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/hdfull.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -490,7 +490,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/pelispanda.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/pelispanda.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -505,7 +505,7 @@
       "supportedTypes": [
         "tv"
       ],
-      "filename": "providers/lacartoons.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/lacartoons.js",
       "enabled": true,
       "contentLanguage": [
         "es"
@@ -521,7 +521,7 @@
         "movie",
         "tv"
       ],
-      "filename": "providers/animed23.js",
+      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/animed23.js",
       "enabled": true,
       "contentLanguage": [
         "es"
