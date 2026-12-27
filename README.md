@@ -56,7 +56,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `jkanime` | ✅ | ✅ | 2/5 |
 | `lacartoons` | ❌ | ✅ | 2/5 |
 | `lamovie` | ✅ | ✅ | 4/5 |
-| `latanime` | ✅ | ✅ | 0/5 |
+| `latanime` | ✅ | ✅ | 3/5 |
 | `max` | ✅ | ✅ | 5/5 ⭐ |
 | `monoschinos` | ✅ | ✅ | 2/5 |
 | `peliculasflix` | ✅ | ❌ | 4/4 ⭐ |

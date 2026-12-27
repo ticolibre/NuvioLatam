@@ -277,7 +277,7 @@
       "id": "latanime",
       "name": "LatAnime",
       "description": "Streams en Español desde latanime.org",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
         "movie",

@@ -228,31 +228,95 @@ function voeDecode(ct, luts) {
 function resolveVoe(embedUrl) {
   return __async(this, null, function* () {
     try {
-      var pageResp = yield fetch(embedUrl, {
-        headers: { "User-Agent": UA, "Accept": "text/html", "Referer": embedUrl },
-        redirect: "follow"
-      });
-      if (!pageResp.ok)
-        throw new Error(`HTTP ${pageResp.status}`);
-      var data = yield pageResp.text();
-      if (/permanentToken/i.test(data)) {
-        var m2 = data.match(/window\.location\.href\s*=\s*'([^']+)'/i);
-        if (m2) {
-          var r2 = yield fetch(m2[1], { headers: { "User-Agent": UA, "Referer": embedUrl }, redirect: "follow" });
-          if (r2.ok)
-            data = yield r2.text();
+      var current = embedUrl;
+      var data = "";
+      for (var hop = 0; hop < 3; hop++) {
+        var pageResp = yield fetch(current, {
+          headers: { "User-Agent": UA, "Accept": "text/html", "Referer": embedUrl },
+          redirect: "follow"
+        });
+        if (!pageResp.ok)
+          return null;
+        data = yield pageResp.text();
+        if (/permanentToken/i.test(data)) {
+          var nextM = data.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/i) || data.match(/location\.replace\(\s*['"]([^'"]+)['"]/i);
+          if (nextM) {
+            var nextUrl = nextM[1];
+            if (nextUrl.charAt(0) === "/")
+              nextUrl = getOrigin(current) + nextUrl;
+            if (nextUrl !== current) {
+              current = nextUrl;
+              continue;
+            }
+          }
+        }
+        break;
+      }
+      var payloadM = data.match(/<script[^>]*type=["']application\/json["'][^>]*>\s*(\[[\s\S]*?\])\s*<\/script>/i);
+      if (payloadM) {
+        var ct = null;
+        try {
+          var payloadArr = JSON.parse(payloadM[1]);
+          ct = Array.isArray(payloadArr) ? payloadArr[0] : payloadArr;
+        } catch (e) {}
+        if (ct) {
+          var srcs = [];
+          var srcRe = /<script[^>]+src=["']([^"']+)["'][^>]*>/gi;
+          var srcMatch;
+          var pageOrigin = getOrigin(current);
+          while ((srcMatch = srcRe.exec(data)) !== null) {
+            var src = srcMatch[1];
+            if (!src)
+              continue;
+            if (/^https?:/i.test(src)) {
+              if (getOrigin(src) !== pageOrigin)
+                continue;
+            } else if (src.charAt(0) === "/") {
+              src = pageOrigin + src;
+            } else {
+              src = resolveUrl(src, current);
+            }
+            if (src.indexOf("/js/loader") !== -1)
+              srcs.unshift(src);
+            else
+              srcs.push(src);
+          }
+          var seenSrc = {};
+          for (var si = 0; si < srcs.length && si < 8; si++) {
+            var scriptUrl = srcs[si];
+            if (seenSrc[scriptUrl])
+              continue;
+            seenSrc[scriptUrl] = true;
+            try {
+              var jsResp = yield fetch(scriptUrl, {
+                headers: { "User-Agent": UA, "Referer": current },
+                redirect: "follow"
+              });
+              if (!jsResp.ok)
+                continue;
+              var jsData = yield jsResp.text();
+              var lutsList = jsData.match(/\[(?:'[^']{1,12}'[\s,]*){3,16}\]/g) || [];
+              for (var li = 0; li < lutsList.length; li++) {
+                var decoded = voeDecode(ct, lutsList[li]);
+                if (decoded && (decoded.source || decoded.direct_access_url)) {
+                  var outUrl = decoded.source || decoded.direct_access_url;
+                  return { url: outUrl, quality: inferQuality(outUrl), headers: { "User-Agent": UA, "Referer": current } };
+                }
+              }
+            } catch (jsErr) {}
+          }
         }
       }
       var rMain = data.match(/json">\s*\[\s*['"]([^'"]+)['"]\s*\]<\/script>\s*<script[^>]*src=['"]([^'"]+)['"]/i);
       if (rMain) {
-        var loaderUrl = rMain[2].indexOf("http") === 0 ? rMain[2] : resolveUrl(rMain[2], embedUrl);
-        var jsData = yield fetch(loaderUrl, { headers: { "User-Agent": UA, "Referer": embedUrl }, redirect: "follow" }).then(function(r) { return r.ok ? r.text() : ""; });
-        var replMatch = jsData.match(/(\[(?:'[^']{1,10}'[\s,]*){4,12}\])/i) || jsData.match(/(\[(?:"[^"]{1,10}"[,\s]*){4,12}\])/i);
+        var loaderUrl = rMain[2].indexOf("http") === 0 ? rMain[2] : resolveUrl(rMain[2], current);
+        var jsData2 = yield fetch(loaderUrl, { headers: { "User-Agent": UA, "Referer": current }, redirect: "follow" }).then(function(r) { return r.ok ? r.text() : ""; });
+        var replMatch = jsData2.match(/(\[(?:'[^']{1,10}'[\s,]*){4,12}\])/i) || jsData2.match(/(\[(?:"[^"]{1,10}"[,\s]*){4,12}\])/i);
         if (replMatch) {
-          var decoded = voeDecode(rMain[1], replMatch[1]);
-          if (decoded && (decoded.source || decoded.direct_access_url)) {
-            var url = decoded.source || decoded.direct_access_url;
-            return { url: url, quality: inferQuality(url), headers: { Referer: embedUrl } };
+          var decoded2 = voeDecode(rMain[1], replMatch[1]);
+          if (decoded2 && (decoded2.source || decoded2.direct_access_url)) {
+            var url = decoded2.source || decoded2.direct_access_url;
+            return { url: url, quality: inferQuality(url), headers: { "User-Agent": UA, "Referer": current } };
           }
         }
       }
@@ -272,7 +336,7 @@ function resolveVoe(embedUrl) {
           } catch (e) {
           }
         }
-        return { url: url2, quality: inferQuality(url2), headers: { Referer: embedUrl } };
+        return { url: url2, quality: inferQuality(url2), headers: { "User-Agent": UA, "Referer": current } };
       }
       return null;
     } catch (err) {
@@ -299,7 +363,7 @@ function resolveMixdrop(embedUrl) {
     try {
       console.log(`[LatAnime][MixDrop] Resolviendo: ${embedUrl}`);
       var resp = yield fetch(embedUrl, {
-        headers: { "User-Agent": UA, "Referer": "https://mxdrop.to/", "Accept": "text/html" },
+        headers: { "User-Agent": UA, "Referer": BASE_URL + "/", "Accept": "text/html" },
         redirect: "follow"
       });
       if (!resp.ok)
@@ -310,13 +374,15 @@ function resolveMixdrop(embedUrl) {
       var wm = unpacked.match(/MDCore\.wurl\s*=\s*"([^"]+)"/);
       if (!wm)
         return null;
+      var finalUrl = resp.url || embedUrl;
+      var origin = getOrigin(finalUrl) || "https://mxdrop.to";
       var url = wm[1];
       if (url.indexOf("//") === 0)
         url = "https:" + url;
       else if (url.charAt(0) === "/")
-        url = "https://mxdrop.to" + url;
+        url = origin + url;
       var qm = url.match(/[_-](\d{3,4})p/);
-      return { url: url, quality: qm ? qm[1] + "p" : "HD", headers: { "User-Agent": UA, "Referer": "https://mxdrop.to/" } };
+      return { url: url, quality: qm ? qm[1] + "p" : "HD", headers: { "User-Agent": UA, "Referer": origin + "/" } };
     } catch (e) {
       console.log(`[LatAnime][MixDrop] Error: ${e.message}`);
       return null;
@@ -439,7 +505,7 @@ function resolveMp4Upload(embedUrl, pageUrl) {
       if (!res.ok)
         return null;
       var html = yield res.text();
-      var m = html.match(/src:\s*"([^"]+\.mp4[^"]*)"/i) || html.match(/src:\s*'([^']+\.mp4[^']*)'/i);
+      var m = html.match(/<video[^>]+src=["']([^"']+)["']/i) || html.match(/src\s*:\s*["'](https?:[^"']+\.mp4(?:\?[^"']*)?)["']/i) || html.match(/src\s*=\s*["'](https?:[^"']+\.mp4(?:\?[^"']*)?)["']/i);
       if (!m || m[1].indexOf("http") !== 0)
         return null;
       return {
@@ -458,9 +524,53 @@ function resolveOkru(embedUrl) {
       var raw = yield fetch(embedUrl, {
         headers: { "User-Agent": UA, "Accept": "text/html", "Referer": "https://ok.ru/" },
         redirect: "follow"
-      }).then(function(r) { return r.text(); });
-      if (raw.indexOf("copyrightsRestricted") !== -1 || raw.indexOf("COPYRIGHTS_RESTRICTED") !== -1 || raw.indexOf("LIMITED_ACCESS") !== -1 || raw.indexOf("notFound") !== -1 || raw.indexOf("urls") === -1)
+      }).then(function(r) { return r.ok ? r.text() : ""; });
+      if (!raw || raw.indexOf("copyrightsRestricted") !== -1 || raw.indexOf("COPYRIGHTS_RESTRICTED") !== -1 || raw.indexOf("LIMITED_ACCESS") !== -1 || raw.indexOf("notFound") !== -1)
         return null;
+      var QUALITY_ORDER = ["full", "hd", "sd", "low", "lowest", "mobile"];
+      var QUALITY_MAP = { full: "1080p", hd: "720p", sd: "480p", low: "360p", lowest: "240p", mobile: "144p" };
+      var pick = function(videos) {
+        var best = null;
+        var bestRank = 99;
+        for (var i = 0; i < videos.length; i++) {
+          var v = videos[i];
+          if (!v || typeof v.url !== "string" || v.url.indexOf("http") !== 0)
+            continue;
+          var nm = String(v.name || "").toLowerCase();
+          var rank = QUALITY_ORDER.indexOf(nm);
+          if (rank === -1)
+            rank = 50;
+          if (rank < bestRank) {
+            bestRank = rank;
+            best = v;
+          }
+        }
+        return best;
+      };
+      var optM = raw.match(/data-options=(["'])([\s\S]*?)\1/i);
+      if (optM) {
+        var decoded = optM[2].replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        try {
+          var opts = JSON.parse(decoded);
+          var md = opts && opts.flashvars && opts.flashvars.metadata;
+          if (typeof md === "string") {
+            try {
+              md = JSON.parse(md);
+            } catch (eMd) {
+              md = null;
+            }
+          }
+          if (md && Array.isArray(md.videos) && md.videos.length) {
+            var best = pick(md.videos);
+            if (best) {
+              var bestName = String(best.name || "").toLowerCase();
+              return { url: best.url, quality: QUALITY_MAP[bestName] || "HD", headers: { "User-Agent": UA, "Referer": "https://ok.ru/" } };
+            }
+          }
+          if (md && typeof md.hlsManifestUrl === "string" && md.hlsManifestUrl.indexOf("http") === 0)
+            return { url: md.hlsManifestUrl, quality: "HD", headers: { "User-Agent": UA, "Referer": "https://ok.ru/" } };
+        } catch (eJson) {}
+      }
       var data = raw.replace(/\\&quot;/g, '"').replace(/\\u0026/g, "&").replace(/\\/g, "");
       var re = /"name":"([^"]+)","url":"([^"]+)"/g;
       var m;
@@ -471,23 +581,139 @@ function resolveOkru(embedUrl) {
       }
       if (!videos.length)
         return null;
-      var QUALITY_ORDER = ["full", "hd", "sd", "low", "lowest"];
       videos.sort(function(a, b) {
-        var ai = -1, bi = -1;
-        for (var i = 0; i < QUALITY_ORDER.length; i++) {
-          if (ai === -1 && a.type.toLowerCase().indexOf(QUALITY_ORDER[i]) !== -1)
-            ai = i;
-          if (bi === -1 && b.type.toLowerCase().indexOf(QUALITY_ORDER[i]) !== -1)
-            bi = i;
-        }
+        var ai = QUALITY_ORDER.indexOf(String(a.type || "").toLowerCase());
+        var bi = QUALITY_ORDER.indexOf(String(b.type || "").toLowerCase());
         return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
       });
-      var best = videos[0];
-      var QUALITY_MAP = { full: "1080p", hd: "720p", sd: "480p", low: "360p", lowest: "240p" };
+      var bestLegacy = videos[0];
       return {
-        url: best.url,
-        quality: QUALITY_MAP[best.type] || best.type,
+        url: bestLegacy.url,
+        quality: QUALITY_MAP[String(bestLegacy.type || "").toLowerCase()] || bestLegacy.type,
         headers: { "User-Agent": UA, "Referer": "https://ok.ru/" }
+      };
+    } catch (e) {
+      return null;
+    }
+  });
+}
+function resolveUqload(embedUrl, pageUrl) {
+  return __async(this, null, function* () {
+    try {
+      var resp = yield fetch(embedUrl, {
+        headers: { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml", "Referer": pageUrl || BASE_URL + "/" },
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        return null;
+      var html = yield resp.text();
+      var unpacked = unpackGeneric(html);
+      if (!unpacked)
+        return null;
+      var url = null;
+      var fm = unpacked.match(/file\s*:\s*["']([^"']+)["']/i);
+      if (fm && fm[1].indexOf("http") === 0)
+        url = fm[1];
+      if (!url) {
+        var mm = unpacked.match(/https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/i);
+        if (mm)
+          url = mm[0];
+      }
+      if (!url) {
+        var mp = unpacked.match(/https?:\/\/[^"'\s\\]+\.mp4[^"'\s\\]*/i);
+        if (mp)
+          url = mp[0];
+      }
+      if (!url || url.indexOf("http") !== 0)
+        return null;
+      var origin = getOrigin(resp.url || embedUrl);
+      return {
+        url: url,
+        quality: inferQuality(url),
+        headers: { "User-Agent": UA, "Referer": origin + "/" }
+      };
+    } catch (e) {
+      return null;
+    }
+  });
+}
+function resolveHexload(embedUrl, pageUrl) {
+  return __async(this, null, function* () {
+    try {
+      var codeM = embedUrl.match(/\/embed-([A-Za-z0-9]+)/) || embedUrl.match(/\/e\/([A-Za-z0-9]+)/);
+      if (!codeM)
+        return null;
+      var code = codeM[1];
+      var origin = getOrigin(embedUrl);
+      var body = "op=download3&id=" + encodeURIComponent(code) + "&ajax=1&method_free=1&dataType=json";
+      var resp = yield fetch(origin + "/download", {
+        method: "POST",
+        headers: {
+          "User-Agent": UA,
+          "Accept": "application/json, text/javascript, */*; q=0.01",
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": origin,
+          "Referer": embedUrl
+        },
+        body: body,
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        return null;
+      var data = yield resp.json();
+      if (!data || data.msg !== "OK" || !data.result || typeof data.result.url !== "string")
+        return null;
+      var url = data.result.url;
+      if (url.indexOf("http") !== 0)
+        return null;
+      return {
+        url: url,
+        quality: "HD",
+        headers: { "User-Agent": UA, "Referer": origin + "/" }
+      };
+    } catch (e) {
+      return null;
+    }
+  });
+}
+function resolveDoodstream(embedUrl, pageUrl) {
+  return __async(this, null, function* () {
+    try {
+      var resp = yield fetch(embedUrl, {
+        headers: { "User-Agent": UA, "Accept": "text/html,application/xhtml+xml", "Referer": pageUrl || BASE_URL + "/" },
+        redirect: "follow"
+      });
+      if (!resp.ok)
+        return null;
+      var html = yield resp.text();
+      var finalPage = resp.url || embedUrl;
+      var pm = html.match(/\/pass_md5\/[^"'\s<>]+/);
+      if (!pm)
+        return null;
+      var origin = getOrigin(finalPage) || getOrigin(embedUrl);
+      var passResp = yield fetch(origin + pm[0], {
+        headers: { "User-Agent": UA, "Accept": "*/*", "Referer": finalPage },
+        redirect: "follow"
+      });
+      if (!passResp.ok)
+        return null;
+      var data = (yield passResp.text()).trim();
+      if (!data || data.indexOf("http") !== 0)
+        return null;
+      var token = "";
+      var tm = html.match(/makePlay[\s\S]{0,600}?[?&]token=([A-Za-z0-9]+)/i) || html.match(/[?&]token=([A-Za-z0-9]+)&expiry=/i);
+      if (tm)
+        token = tm[1];
+      var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      var rnd = "";
+      for (var i = 0; i < 10; i++)
+        rnd += chars.charAt(Math.floor(Math.random() * chars.length));
+      var url = data + rnd + (token ? "?token=" + token + "&expiry=" + Date.now() : "?expiry=" + Date.now());
+      return {
+        url: url,
+        quality: "HD",
+        headers: { "User-Agent": UA, "Referer": finalPage }
       };
     } catch (e) {
       return null;
@@ -500,10 +726,10 @@ function processEmbed(url, lang, pageUrl) {
       var low = (url || "").toLowerCase();
       var result = null;
       var label = "Online";
-      if (low.indexOf("voe.sx") !== -1) {
+      if (low.indexOf("voe.sx") !== -1 || low.indexOf("voe.st") !== -1 || low.indexOf("brittanytotalunder.com") !== -1) {
         label = "VOE";
         result = yield resolveVoe(url);
-      } else if (low.indexOf("mixdrop") !== -1 || low.indexOf("mdbekjwqa") !== -1 || low.indexOf("d-s.io") !== -1) {
+      } else if (low.indexOf("mixdrop") !== -1 || low.indexOf("mxdrop") !== -1 || low.indexOf("mixdroop") !== -1 || low.indexOf("mdbekjwqa") !== -1 || low.indexOf("d-s.io") !== -1) {
         label = "MixDrop";
         result = yield resolveMixdrop(url);
       } else if (low.indexOf("vidhide") !== -1 || low.indexOf("filelions.") !== -1 || low.indexOf("dintezuvio.") !== -1) {
@@ -521,6 +747,15 @@ function processEmbed(url, lang, pageUrl) {
       } else if (low.indexOf("ok.ru") !== -1) {
         label = "OkRu";
         result = yield resolveOkru(url);
+      } else if (low.indexOf("uqload.") !== -1 || low.indexOf("uqloads.") !== -1) {
+        label = "Uqload";
+        result = yield resolveUqload(url, pageUrl);
+      } else if (low.indexOf("hexload.") !== -1) {
+        label = "Hexload";
+        result = yield resolveHexload(url, pageUrl);
+      } else if (low.indexOf("doodstream.") !== -1 || low.indexOf("my3cloud.") !== -1) {
+        label = "Doodstream";
+        result = yield resolveDoodstream(url, pageUrl);
       } else {
         console.log(`[LatAnime] Sin resolver: ${url.substring(0, 70)}`);
         return null;
