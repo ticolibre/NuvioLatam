@@ -37,7 +37,7 @@
       "id": "lamovie",
       "name": "LaMovie",
       "description": "Streams en Español desde lamovie.org",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
         "movie",
@@ -293,7 +293,7 @@
       "id": "seriesflix",
       "name": "Seriesflix",
       "description": "Streams en Español desde pelisflixhd1.online",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
         "movie",
@@ -354,22 +354,6 @@
       ]
     },
     {
-      "id": "cinehaxplus",
-      "name": "CineHax+",
-      "description": "Streams en Español desde cinehaxplus.com",
-      "version": "1.0.0",
-      "author": "TicoLibre",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "https://raw.githubusercontent.com/ticolibre/NuvioLatam/main/providers/cinehaxplus.js",
-      "enabled": true,
-      "contentLanguage": [
-        "es"
-      ]
-    },
-    {
       "id": "cinehdplus",
       "name": "CineHDPlus",
       "description": "Streams en Español desde cinehdplus.org",
@@ -389,7 +373,7 @@
       "id": "cinehax",
       "name": "CineHax",
       "description": "Streams en Español desde cinehax.org",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
         "movie",

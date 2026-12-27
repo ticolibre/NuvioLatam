@@ -190,6 +190,8 @@ var TMDB_API_KEY = "439c478a771f35c05022f9feabcca01c";
 var BASE_URL2 = "https://pelisflixhd1.online";
 var UA3 = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 function buildSlug(title) {
+  if (!title)
+    return "";
   return title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, "y").replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 function getTmdbData(tmdbId, mediaType) {
@@ -206,8 +208,16 @@ function getTmdbData(tmdbId, mediaType) {
     const title = mediaType === "movie" ? data.title : data.name;
     const originalTitle = mediaType === "movie" ? data.original_title : data.original_name;
     const year = (data.release_date || data.first_air_date || "").substring(0, 4);
+    let altTitles = [];
+    try {
+      const altRes = yield fetch(`https://api.themoviedb.org/3/${mediaType}/${tmdbId}/alternative_titles?api_key=${TMDB_API_KEY}`);
+      const altJson = yield altRes.json();
+      const list = altJson.titles || altJson.results || [];
+      altTitles = list.map((t) => t.title).filter((t) => t && /[a-z]/i.test(t));
+    } catch (e) {
+    }
     console.log(`[SeriesFlixHD] TMDB: "${title}" (${year})`);
-    return { title, originalTitle, year, titleEs };
+    return { title, originalTitle, year, titleEs, altTitles };
   });
 }
 function fetchPage(url) {
@@ -225,6 +235,63 @@ function fetchPage(url) {
       return null;
     }
   });
+}
+function searchSite(query) {
+  return __async(this, null, function* () {
+    try {
+      const res = yield fetch(`${BASE_URL2}/?s=${encodeURIComponent(query)}`, {
+        headers: { "User-Agent": UA3, "Accept": "text/html" },
+        redirect: "follow"
+      });
+      if (!res.ok)
+        return [];
+      const html = yield res.text();
+      const items = [];
+      const re = /<div class="movie-item">\s*<a href="([^"]+)"[^>]*>[\s\S]*?<p>([^<]*)<\/p>/g;
+      let m;
+      while ((m = re.exec(html)) !== null) {
+        let href = m[1];
+        if (href.charAt(0) === "/")
+          href = BASE_URL2 + href;
+        items.push({ href, title: m[2].replace(/&amp;/g, "&").trim() });
+      }
+      return items;
+    } catch (e) {
+      return [];
+    }
+  });
+}
+function normalizeTitle(str) {
+  return (str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+function scoreCandidate(candidateTitle, candidateHref, targets) {
+  const nc = normalizeTitle(candidateTitle);
+  const nh = normalizeTitle(candidateHref.replace(/[-/]/g, " "));
+  let best = -9999;
+  for (const target of targets) {
+    const nt = normalizeTitle(target);
+    if (!nt || !/[a-z]/.test(nt))
+      continue;
+    let score = 0;
+    if (nc === nt)
+      score += 1000;
+    else if (nc.indexOf(nt) !== -1 || nt.indexOf(nc) !== -1)
+      score += 500;
+    if (nh.indexOf(nt) !== -1)
+      score += 300;
+    const tokens = nt.split(" ").filter(Boolean);
+    let common = 0;
+    for (const tok of tokens) {
+      if (nc.indexOf(tok) !== -1)
+        common++;
+    }
+    score += common * 80;
+    if (tokens.length > 0 && common === tokens.length)
+      score += 200;
+    if (score > best)
+      best = score;
+  }
+  return best;
 }
 function raceFirstSuccess(promises) {
   return new Promise((res, rej) => {
@@ -288,12 +355,16 @@ function getStreams(tmdbId, mediaType, season, episode) {
       if (!tmdbInfo)
         return [];
       const variants = [];
-      if (tmdbInfo.title)
-        variants.push(buildSlug(tmdbInfo.title));
+      const addVariant = (title) => {
+        const slug = buildSlug(title);
+        if (slug && variants.indexOf(slug) === -1)
+          variants.push(slug);
+      };
+      addVariant(tmdbInfo.title);
       if (tmdbInfo.originalTitle && tmdbInfo.originalTitle !== tmdbInfo.title)
-        variants.push(buildSlug(tmdbInfo.originalTitle));
+        addVariant(tmdbInfo.originalTitle);
       if (tmdbInfo.titleEs && tmdbInfo.titleEs !== tmdbInfo.title && tmdbInfo.titleEs !== tmdbInfo.originalTitle)
-        variants.push(buildSlug(tmdbInfo.titleEs));
+        addVariant(tmdbInfo.titleEs);
       const pageUrls = [];
       const pushUrl = (u) => {
         if (pageUrls.indexOf(u) === -1)
@@ -324,6 +395,41 @@ function getStreams(tmdbId, mediaType, season, episode) {
         );
       } catch (e) {
         html = null;
+      }
+      if (!html) {
+        const targets = [tmdbInfo.title, tmdbInfo.titleEs, tmdbInfo.originalTitle].concat(tmdbInfo.altTitles || []).filter(Boolean);
+        const candidates = [];
+        for (const query of targets) {
+          const found = yield searchSite(query);
+          for (const item of found) {
+            if (mediaType === "movie" && item.href.indexOf("/pelicula/") === -1)
+              continue;
+            if (mediaType === "tv" && item.href.indexOf("/serie/") === -1)
+              continue;
+            const score = scoreCandidate(item.title, item.href, targets);
+            candidates.push({ href: item.href, title: item.title, score });
+          }
+          if (candidates.some((c) => c.score >= 1000))
+            break;
+        }
+        candidates.sort((a, b) => b.score - a.score);
+        for (const candidate of candidates) {
+          if (candidate.score < 200)
+            continue;
+          let pageUrl = candidate.href;
+          if (mediaType === "tv") {
+            const slugMatch = candidate.href.match(/\/serie\/([^\/]+)/);
+            if (!slugMatch)
+              continue;
+            pageUrl = `${BASE_URL2}/episodio/${slugMatch[1]}-${parseInt(season)}x${parseInt(episode)}`;
+          }
+          console.log(`[SeriesFlixHD] Búsqueda: "${candidate.title}" score=${candidate.score} -> ${pageUrl}`);
+          const foundHtml = yield fetchPage(pageUrl);
+          if (foundHtml && (foundHtml.indexOf("data-server") !== -1 || foundHtml.indexOf("data-url") !== -1)) {
+            html = foundHtml;
+            break;
+          }
+        }
       }
       const embeds = extractEmbeds(html);
       console.log(`[SeriesFlixHD] Latino: ${embeds.latino.length} | Castellano: ${embeds.castellano.length}`);

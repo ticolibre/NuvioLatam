@@ -58,6 +58,98 @@ function unescapeHtml(value) {
     .replace(/\\\//g, "/");
 }
 
+function parseHiddenInputs(html) {
+  var out = [];
+  var re = /<input[^>]*>/gi;
+  var match;
+  while ((match = re.exec(String(html || ""))) !== null) {
+    var tag = match[0];
+    var name = tag.match(/name\s*=\s*["']([^"']+)["']/i);
+    var value = tag.match(/value\s*=\s*["']([^"']*)["']/i);
+    if (name) out.push([name[1], value ? value[1] : ""]);
+  }
+  return out;
+}
+
+function extractVimeosGrant(html) {
+  var block = "";
+  var gm = String(html || "").match(/XVSPlaybackGuard\.create\(\s*(\{[\s\S]{0,3000}?\})\s*\)/);
+  if (gm) block = gm[1];
+  if (!block) {
+    var pg = String(html || "").match(/"pgRuntimeGrant"\s*:\s*(\{[\s\S]{0,3000}?\})/);
+    if (pg) block = pg[1];
+  }
+  if (!block) {
+    var sm = String(html || "").match(/VIDAPI_CF_STREAM_RESPONSE\s*=\s*(\{[\s\S]*?\});/);
+    if (sm) {
+      try {
+        var parsed = JSON.parse(sm[1]);
+        var urls = parsed && parsed.data && parsed.data.stream_urls;
+        if (urls && urls[0]) return { url: unescapeHtml(urls[0]), credential: null };
+      } catch (e) {}
+    }
+    return null;
+  }
+  var um = block.match(/"url"\s*:\s*"([^"]+)"/);
+  var cm = block.match(/"credential"\s*:\s*"([^"]+)"/);
+  if (!um) return null;
+  return {
+    url: unescapeHtml(um[1]),
+    credential: cm ? cm[1] : null
+  };
+}
+
+function resolveEmbed(iframeUrl) {
+  return fetch(iframeUrl, {
+    headers: headersFor(PLAYER + "/"),
+    redirect: "follow"
+  }).then(function (res) {
+    if (!res || (res.status && (res.status < 200 || res.status >= 300))) {
+      throw new Error("http_" + (res && res.status));
+    }
+    return res.text();
+  }).then(function (data) {
+    if (!/name\s*=\s*["']pg_challenge["']/i.test(data)) {
+      return data;
+    }
+    var fields = parseHiddenInputs(data);
+    var parts = [];
+    for (var i = 0; i < fields.length; i++) {
+      parts.push(encodeURIComponent(fields[i][0]) + "=" + encodeURIComponent(fields[i][1]));
+    }
+    var postHeaders = headersFor(iframeUrl);
+    postHeaders.Origin = "https://vimeos.net";
+    postHeaders["Content-Type"] = "application/x-www-form-urlencoded";
+    return fetch(iframeUrl, {
+      method: "POST",
+      headers: postHeaders,
+      body: parts.join("&"),
+      redirect: "follow"
+    }).then(function (postRes) {
+      if (!postRes || (postRes.status && (postRes.status < 200 || postRes.status >= 300))) {
+        throw new Error("http_" + (postRes && postRes.status));
+      }
+      return postRes.text();
+    });
+  }).then(function (html) {
+    var grant = extractVimeosGrant(html);
+    if (grant && grant.url) {
+      var headers = {
+        "User-Agent": UA,
+        "Referer": "https://vimeos.net/"
+      };
+      if (grant.credential) headers["X-XVS-Playback"] = grant.credential;
+      return { masterUrl: grant.url, headers: headers };
+    }
+    var masters = extractMasters(html);
+    if (!masters.length) return null;
+    return {
+      masterUrl: pickMaster(masters),
+      headers: { "User-Agent": UA }
+    };
+  });
+}
+
 function playerUrlFor(tmdbId, isMovie, season, episode) {
   if (isMovie) return PLAYER + "/e/movie/" + encodeURIComponent(String(tmdbId));
   return (
@@ -111,13 +203,20 @@ function qualityLabel(height) {
 }
 
 // Reads the master playlist only to learn the best resolution (1-2 KB).
-function qualityOf(masterUrl) {
-  return fetchText(masterUrl, null)
-    .then(function (master) {
+function qualityOf(masterUrl, headers) {
+  var requestHeaders = headers || headersFor(null);
+  return fetch(masterUrl, { headers: requestHeaders, redirect: "follow" })
+    .then(function (res) {
+      if (!res || (res.status && (res.status < 200 || res.status >= 300))) {
+        throw new Error("http_" + (res && res.status));
+      }
+      return res.text();
+    })
+    .then(function (body) {
       var best = 0;
       var re = /RESOLUTION=\d+x(\d+)/g;
       var match;
-      while ((match = re.exec(master.body)) !== null) {
+      while ((match = re.exec(body)) !== null) {
         var height = parseInt(match[1], 10);
         if (height > best && height <= 2160) best = height;
       }
@@ -148,26 +247,19 @@ function getStreams(tmdbId, mediaType, season, episode) {
         return null;
       }
       log("Embebido: " + iframe.slice(0, 60) + "...");
-      return fetchText(iframe, PLAYER + "/").then(function (embed) {
-        var masters = extractMasters(embed.body);
-        if (!masters.length) {
-          log("Embed sin m3u8");
-          return null;
-        }
-        return pickMaster(masters);
-      });
+      return resolveEmbed(iframe);
     })
-    .then(function (masterUrl) {
-      if (!masterUrl) return [];
-      return qualityOf(masterUrl).then(function (quality) {
+    .then(function (resolved) {
+      if (!resolved || !resolved.masterUrl) return [];
+      return qualityOf(resolved.masterUrl, resolved.headers).then(function (quality) {
         log("Encontrado: " + quality + " en " + (Date.now() - started) + " ms");
         return [
           {
             name: "CineHax",
             title: quality + " · Latino · Vimeos",
-            url: masterUrl,
+            url: resolved.masterUrl,
             quality: quality,
-            headers: { "User-Agent": UA }
+            headers: resolved.headers
           }
         ];
       });

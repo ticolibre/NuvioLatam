@@ -44,8 +44,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `animejl` | ✅ | ✅ | 1/5 |
 | `areshd` | ✅ | ✅ | 2/5 |
 | `cinecalidad` | ✅ | ❌ | 3/4 |
-| `cinehax` | ✅ | ✅ | 0/5 |
-| `cinehaxplus` | ✅ | ✅ | 0/5 |
+| `cinehax` | ✅ | ✅ | 5/5 ⭐ |
 | `cinehdplus` | ✅ | ✅ | 4/5 |
 | `cuevana` | ✅ | ✅ | 3/5 |
 | `deepflix` | ✅ | ✅ | 0/5 |
@@ -56,7 +55,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `henaojara` | ✅ | ✅ | 1/5 |
 | `jkanime` | ✅ | ✅ | 2/5 |
 | `lacartoons` | ❌ | ✅ | 3/5 |
-| `lamovie` | ✅ | ✅ | 0/5 |
+| `lamovie` | ✅ | ✅ | 5/5 ⭐ |
 | `latanime` | ✅ | ✅ | 0/5 |
 | `max` | ✅ | ✅ | 5/5 ⭐ |
 | `monoschinos` | ✅ | ✅ | 1/5 |
@@ -65,7 +64,7 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 | `pelispedia` | ✅ | ✅ | 5/5 ⭐ |
 | `pelisforte` | ✅ | ✅ | 3/5 |
 | `pelisplus` | ✅ | ✅ | 0/5 |
-| `seriesflix` | ✅ | ✅ | 0/5 |
+| `seriesflix` | ✅ | ✅ | 5/5 ⭐ |
 | `seriesmetro` | ✅ | ✅ | 4/5 |
 | `tioanime` | ✅ | ✅ | 0/5 |
 
