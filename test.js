@@ -7,7 +7,7 @@
  *
  * Fixtures (edit the TMDB ids below if you meant different titles):
  *   - Obsession        (movie, TMDB 1339713)
- *   - Naruto           (tv,    TMDB 46260, S01E01)
+ *   - Black Clover S2    (tv,    TMDB 73223, S02E01)
  *   - Aftersun         (movie, TMDB 965150)
  *   - Jujutsu Kaisen   (tv,    TMDB 95479, S01E01)
  *   - Hope             (movie, TMDB 1058424 — Korean film "호프", 2026)
@@ -23,7 +23,7 @@
  * Usage:
  *   node test.js                                  # cascade, all four titles
  *   node test.js --fixtures=jujutsu               # all providers, one title only
- *   node test.js --fixtures=jujutsu,naruto        # failures from JJK retried on Naruto
+ *   node test.js --fixtures=jujutsu,blackclover   # failures from JJK retried on Black Clover S2
  *   node test.js --matrix                         # old mode: every provider × every title
  *   node test.js --only=areshd,embed69
  *   node test.js --timeout=45000 --concurrency=4
@@ -100,12 +100,12 @@ const FIXTURES = [
 
   // --- anime suite ---------------------------------------------------------
   {
-    key: 'naruto',
+    key: 'blackclover',
     suite: 'anime',
-    label: 'Naruto',
-    tmdbId: '46260',
+    label: 'Black Clover 2nd Season',
+    tmdbId: '73223',
     type: 'tv',
-    season: 1,
+    season: 2,
     episode: 1,
   },
   {
@@ -215,7 +215,7 @@ const FIXTURES = [
 
 const SUITE_KEYS = {
   general: ['obsession', 'backrooms', 'parasite', 'squidgame', 'toystory'],
-  anime: ['naruto', 'jujutsu', 'onepiece', 'demonslayer', 'sololeveling'],
+  anime: ['blackclover', 'jujutsu', 'onepiece', 'demonslayer', 'sololeveling'],
   cartoon: ['bobesponja', 'dragonballz', 'simpsons', 'scooby', 'perrostontos'],
 };
 
@@ -313,7 +313,7 @@ Options:
   --suite=all         Force every fixture (general + anime + cartoon + extras).
   --only=a,b          Only run these providers (id or name, case-insensitive)
   --skip=a,b          Skip these providers
-  --fixtures=obsession,backrooms,parasite,squidgame,toystory,naruto,jujutsu,onepiece,demonslayer,sololeveling,bobesponja,dragonballz,simpsons,scooby,perrostontos
+  --fixtures=obsession,backrooms,parasite,squidgame,toystory,blackclover,jujutsu,onepiece,demonslayer,sololeveling,bobesponja,dragonballz,simpsons,scooby,perrostontos
                       Override the suite with an explicit fixture list
   --timeout=30000     Per-provider timeout in ms (default 30000)
   --concurrency=6     Providers running at once (default 6)
@@ -325,7 +325,7 @@ Options:
 
 Suites:
   general (5)  Obsession, Backrooms, Parasite, Squid Game, Toy Story 5
-  anime   (5)  Naruto, Jujutsu Kaisen, One Piece, Demon Slayer, Solo Leveling
+  anime   (5)  Black Clover 2nd Season, Jujutsu Kaisen, One Piece, Demon Slayer, Solo Leveling
   cartoon (5)  Bob Esponja, Dragon Ball Z, Los Simpson, Scooby-Doo, 2 Perros Tontos
   extra   (2)  Aftersun, Hope — manual only, never part of the score
 

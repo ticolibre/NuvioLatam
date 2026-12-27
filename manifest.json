@@ -197,7 +197,7 @@
       "id": "tioanime",
       "name": "TioAnime",
       "description": "Streams en Español desde tioanime.com",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "TicoLibre",
       "supportedTypes": [
         "movie",

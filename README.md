@@ -37,48 +37,48 @@ Esto es un **plugin para Nuvio**. Para instalarlo:
 
 | Provider | Películas | Series | Score |
 |---|---|---|---|
-| `7movies` | ✅ | ✅ | 5/5 ⭐ |
-| `allcalidad` | ✅ | ✅ | 5/5 ⭐ |
+| `7movies` | ✅ | ✅ | 4/5 |
+| `allcalidad` | ✅ | ✅ | 3/5 |
 | `animeav1` | ✅ | ✅ | 3/5 |
-| `animed23` | ✅ | ✅ | 1/5 |
-| `animejl` | ✅ | ✅ | 1/5 |
-| `areshd` | ✅ | ✅ | 2/5 |
-| `cinecalidad` | ✅ | ❌ | 3/4 |
-| `cinehax` | ✅ | ✅ | 5/5 ⭐ |
-| `cinehdplus` | ✅ | ✅ | 4/5 |
+| `animed23` | ✅ | ✅ | 0/5 |
+| `animejl` | ✅ | ✅ | 4/5 |
+| `areshd` | ✅ | ✅ | 1/5 |
+| `cinecalidad` | ✅ | ❌ | 1/4 |
+| `cinehax` | ✅ | ✅ | 3/5 |
+| `cinehdplus` | ✅ | ✅ | 0/5 |
 | `cuevana` | ✅ | ✅ | 3/5 |
 | `deepflix` | ✅ | ✅ | 0/5 |
-| `detodopeliculas` | ✅ | ✅ | 3/5 |
+| `detodopeliculas` | ✅ | ✅ | 2/5 |
 | `doramasflix` | ✅ | ✅ | 0/5 |
 | `embed69` | ✅ | ✅ | 0/5 |
 | `hdfull` | ✅ | ✅ | 4/5 |
-| `henaojara` | ✅ | ✅ | 1/5 |
+| `henaojara` | ✅ | ✅ | 0/5 |
 | `jkanime` | ✅ | ✅ | 2/5 |
-| `lacartoons` | ❌ | ✅ | 3/5 |
-| `lamovie` | ✅ | ✅ | 5/5 ⭐ |
+| `lacartoons` | ❌ | ✅ | 2/5 |
+| `lamovie` | ✅ | ✅ | 1/5 |
 | `latanime` | ✅ | ✅ | 0/5 |
-| `max` | ✅ | ✅ | 5/5 ⭐ |
-| `monoschinos` | ✅ | ✅ | 1/5 |
-| `peliculasflix` | ✅ | ❌ | 1/4 |
+| `max` | ✅ | ✅ | 2/5 |
+| `monoschinos` | ✅ | ✅ | 2/5 |
+| `peliculasflix` | ✅ | ❌ | 0/4 |
 | `pelispanda` | ✅ | ✅ | 5/5 ⭐ |
-| `pelispedia` | ✅ | ✅ | 5/5 ⭐ |
+| `pelispedia` | ✅ | ✅ | 4/5 |
 | `pelisforte` | ✅ | ✅ | 3/5 |
 | `pelisplus` | ✅ | ✅ | 0/5 |
 | `seriesflix` | ✅ | ✅ | 5/5 ⭐ |
-| `seriesmetro` | ✅ | ✅ | 4/5 |
-| `tioanime` | ✅ | ✅ | 0/5 |
+| `seriesmetro` | ✅ | ✅ | 3/5 |
+| `tioanime` | ✅ | ✅ | 1/5 |
 
 **Qué se probó:** a cada provider se le pasó el ID de TMDB de cada título y se llamó `getStreams(tmdbId, tipo, temporada, episodio)`. Un título cuenta como aprobado si devolvió al menos un stream con `url` o `infoHash`; `EMPTY`, `TIMEOUT` y `ERROR` cuentan como fallo.
 
 **Score:** cantidad de títulos con al menos un stream (`OK`) sobre el total de títulos aplicables. `⭐` significa puntuación perfecta: el provider encontró **todos** los títulos de su suite.
 
-- Los providers de **anime** se prueban contra 5 anime: *Naruto*, *Jujutsu Kaisen*, *One Piece*, *Demon Slayer* y *Solo Leveling*.
+- Los providers de **anime** se prueban contra 5 anime: *Black Clover 2nd Season*, *Jujutsu Kaisen*, *One Piece*, *Demon Slayer* y *Solo Leveling*.
 - Los providers de **dibujos animados** se prueban contra 5 series: *Bob Esponja*, *Dragon Ball Z*, *Los Simpson*, *Scooby-Doo* y *2 Perros Tontos*.
 - El resto se prueba contra 5 películas/series: *Obsession*, *Backrooms* (2026), *Parasite*, *Squid Game* y *Toy Story 5*.
 - `cinecalidad` solo soporta películas, así que su máximo aplicable es `4/4`.
 - `peliculasflix` también es solo de películas, así que su máximo aplicable es `4/4`.
 - `lacartoons` solo soporta series, y como es un sitio de dibujos animados se mide con la suite de cartoons.
-- Última prueba: **26 dic 2026** (todos los providers), con `--score --timeout=30000 --concurrency=6`. El score es una foto del momento: los sitios cambian y un provider puede fallar de forma intermitente.
+- Última prueba: **27 dic 2026** (todos los providers), con `--score --timeout=30000 --concurrency=6`. El score es una foto del momento: los sitios cambian y un provider puede fallar de forma intermitente.
 
 ---
 
